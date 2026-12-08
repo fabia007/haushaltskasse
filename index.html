@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Haushaltskasse">
+<meta name="robots" content="noindex">
+<title>Haushaltskasse</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --text: #1c1f24; --muted: #6b7280; --line: #e5e7eb;
+    --accent: #0f766e; --accent-soft: #ccfbf1; --a: #2563eb; --b: #db2777; --joint: #7c3aed;
+    --pos: #15803d; --neg: #b91c1c; --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1115; --card: #181b21; --text: #e8eaed; --muted: #9aa0a6; --line: #2a2e36;
+      --accent: #2dd4bf; --accent-soft: #134e4a; --a: #60a5fa; --b: #f472b6; --joint: #a78bfa;
+      --pos: #4ade80; --neg: #f87171; }
+    header, button.primary, .chip.on { color: #04201d !important; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); padding-bottom: 90px; }
+  header { background: var(--accent); color: #fff; padding: 18px 16px 16px; padding-top: max(18px, env(safe-area-inset-top));
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  header h1 { margin: 0; font-size: 1.3rem; }
+  header p { margin: 2px 0 0; opacity: .85; font-size: .9rem; }
+  .hdr-right { text-align: right; font-size: .78rem; opacity: .9; }
+  .hdr-right button { margin-top: 4px; background: rgba(255,255,255,.18); color: inherit; padding: 5px 10px; font-size: .8rem; }
+  main { max-width: 760px; margin: 0 auto; padding: 12px; display: grid; gap: 12px; }
+  .card { background: var(--card); border-radius: var(--radius); padding: 16px; border: 1px solid var(--line); }
+  .card h2 { margin: 0 0 12px; font-size: 1.05rem; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  label { display: block; font-size: .82rem; color: var(--muted); margin-bottom: 4px; }
+  input, select { width: 100%; font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .field { margin-bottom: 10px; }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer; background: var(--line); color: var(--text); }
+  button:disabled { opacity: .6; cursor: default; }
+  button.primary { background: var(--accent); color: #fff; }
+  button.danger { background: transparent; color: var(--neg); border: 1px solid var(--neg); }
+  button.small { padding: 6px 10px; font-size: .85rem; }
+  .seg { display: flex; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 3px; }
+  .seg button { flex: 1; background: transparent; padding: 8px 6px; font-size: .88rem; }
+  .seg button.on { background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.15); font-weight: 600; }
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  @media (max-width: 480px) { .kpis { grid-template-columns: 1fr 1fr; } .kpis .k:first-child { grid-column: 1 / -1; } }
+  .k { background: var(--bg); border-radius: 12px; padding: 12px; }
+  .k .l { font-size: .78rem; color: var(--muted); }
+  .k .v { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .k .s { font-size: .78rem; color: var(--muted); }
+  .settle { margin-top: 12px; padding: 14px; border-radius: 12px; background: var(--accent-soft); font-weight: 600; }
+  .settle small { display: block; font-weight: 400; color: var(--muted); margin-top: 4px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  .list { list-style: none; margin: 0; padding: 0; }
+  .item { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 12px 4px; border-top: 1px solid var(--line); cursor: pointer; }
+  .item:first-child { border-top: 0; }
+  .item:hover { background: var(--bg); }
+  .item .n { font-weight: 600; }
+  .item .amt { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .item .meta { font-size: .8rem; color: var(--muted); }
+  .item .meta2 { font-size: .8rem; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+  .tag { display: inline-block; font-size: .72rem; padding: 1px 7px; border-radius: 99px; border: 1px solid currentColor; margin-right: 4px; }
+  .empty { color: var(--muted); text-align: center; padding: 20px 0; }
+  .bars { display: grid; gap: 8px; }
+  .bar .top { display: flex; justify-content: space-between; font-size: .88rem; }
+  .bar .track { height: 8px; background: var(--bg); border-radius: 99px; overflow: hidden; margin-top: 3px; }
+  .bar .fill { height: 100%; background: var(--accent); border-radius: 99px; }
+  .splitbar { display: flex; height: 10px; border-radius: 99px; overflow: hidden; margin: 8px 0 4px; }
+  .splitbar div { height: 100%; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .fab { position: fixed; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); border-radius: 99px; padding: 14px 20px;
+    box-shadow: 0 6px 20px rgba(0,0,0,.25); font-weight: 600; }
+  dialog { border: 0; border-radius: var(--radius); padding: 0; width: min(520px, 94vw); background: var(--card); color: var(--text); }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  dialog form { padding: 18px; }
+  dialog h3 { margin: 0 0 14px; }
+  .dlg-actions { display: flex; gap: 8px; justify-content: space-between; margin-top: 8px; }
+  .muted { color: var(--muted); font-size: .85rem; }
+  .filter { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .chip { padding: 5px 11px; border-radius: 99px; font-size: .82rem; background: var(--bg); border: 1px solid var(--line); }
+  .chip.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .pos { color: var(--pos); } .neg { color: var(--neg); }
+  /* Login */
+  #login, #setpw { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+  #login .card, #setpw .card { width: min(380px, 100%); }
+  #login h1, #setpw h1 { margin: 0 0 4px; font-size: 1.4rem; }
+  .err { color: var(--neg); font-size: .88rem; min-height: 1.2em; margin: 6px 0; }
+  #loading { min-height: 100vh; display: grid; place-items: center; color: var(--muted); }
+  #toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: #1c1f24; color: #fff;
+    padding: 10px 16px; border-radius: 10px; font-size: .9rem; max-width: 90vw; z-index: 10; }
+</style>
+</head>
+<body>
+
+<!-- =====================================================================
+     KONFIGURATION – aus Supabase: Project Settings -> API
+     Leer lassen = lokaler Testmodus (Daten nur in diesem Browser, kein Login)
+     ===================================================================== -->
+<script>
+  const SUPABASE_URL = 'https://eaabwygxyzjapyqklavd.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_iMDoQyiBPEvNwq7hvQ8K5A_UQttrZcI';   // Publishable Key – darf öffentlich sein
+</script>
+
+<div id="loading">Lade …</div>
+
+<!-- Login -->
+<div id="login" hidden>
+  <form class="card" id="loginForm">
+    <h1>Haushaltskasse</h1>
+    <p class="muted" style="margin-top:0">Bitte anmelden.</p>
+    <div class="field"><label for="lEmail">E-Mail</label><input id="lEmail" type="email" autocomplete="username" required></div>
+    <div class="field"><label for="lPass">Passwort</label><input id="lPass" type="password" autocomplete="current-password" required></div>
+    <div class="err" id="lErr"></div>
+    <button class="primary" style="width:100%" id="lBtn">Anmelden</button>
+    <p style="text-align:center;margin:12px 0 0"><a href="#" id="forgotLink" class="muted">Passwort vergessen?</a></p>
+  </form>
+</div>
+
+<!-- Passwort festlegen (nach Einladung oder „Passwort vergessen“) -->
+<div id="setpw" hidden>
+  <form class="card" id="setpwForm">
+    <h1>Passwort festlegen</h1>
+    <p class="muted" style="margin-top:0" id="setpwInfo">Wähle dein Passwort für die Haushaltskasse.</p>
+    <div class="field"><label for="pw1">Neues Passwort (mind. 8 Zeichen)</label><input id="pw1" type="password" autocomplete="new-password" minlength="8" required></div>
+    <div class="field"><label for="pw2">Passwort wiederholen</label><input id="pw2" type="password" autocomplete="new-password" minlength="8" required></div>
+    <div class="err" id="pwErr"></div>
+    <button class="primary" style="width:100%" id="pwBtn">Speichern &amp; los</button>
+  </form>
+</div>
+
+<!-- App -->
+<div id="app" hidden>
+<header>
+  <div>
+    <h1>Haushaltskasse</h1>
+    <p id="subtitle">Gemeinsame Kosten fair aufteilen</p>
+  </div>
+  <div class="hdr-right">
+    <div id="syncState"></div>
+    <button id="logoutBtn" hidden onclick="logout()">Abmelden</button>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Übersicht pro Monat</h2>
+    <div class="kpis">
+      <div class="k"><div class="l">Gesamtkosten</div><div class="v" id="kTotal">0 €</div><div class="s" id="kTotalYear"></div></div>
+      <div class="k"><div class="l" id="kALabel">Anteil A</div><div class="v" id="kA">0 €</div><div class="s" id="kARest"></div></div>
+      <div class="k"><div class="l" id="kBLabel">Anteil B</div><div class="v" id="kB">0 €</div><div class="s" id="kBRest"></div></div>
+    </div>
+    <div class="splitbar" id="splitbar"></div>
+    <div class="muted" id="splitInfo"></div>
+    <div class="settle" id="settle"></div>
+  </section>
+
+  <section class="card">
+    <h2>Ausgaben <button class="small primary" onclick="openItem()">+ Neu</button></h2>
+    <div class="filter" id="filter"></div>
+    <ul class="list" id="list"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Nach Kategorie</h2>
+    <div class="bars" id="bars"></div>
+  </section>
+
+  <section class="card">
+    <h2>Personen &amp; Aufteilung</h2>
+    <div class="grid2">
+      <div class="field"><label>Name Person A</label><input id="nameA" autocomplete="off"></div>
+      <div class="field"><label>Name Person B</label><input id="nameB" autocomplete="off"></div>
+      <div class="field"><label>Netto-Einkommen A / Monat</label><input id="incA" type="number" inputmode="decimal" step="0.01" min="0"></div>
+      <div class="field"><label>Netto-Einkommen B / Monat</label><input id="incB" type="number" inputmode="decimal" step="0.01" min="0"></div>
+    </div>
+    <label>Standard-Aufteilung</label>
+    <div class="seg" id="splitMode">
+      <button data-v="equal">50 / 50</button>
+      <button data-v="income">nach Einkommen</button>
+      <button data-v="custom">eigener %</button>
+    </div>
+    <div class="field" id="customWrap" style="margin-top:10px">
+      <label id="customLabel">Anteil A in %</label>
+      <input id="customPct" type="number" inputmode="decimal" min="0" max="100" step="1">
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Daten</h2>
+    <p class="muted" style="margin-top:0" id="dataInfo"></p>
+    <div class="row">
+      <button onclick="exportData()">Export (JSON)</button>
+      <button onclick="document.getElementById('importFile').click()">Import</button>
+      <button onclick="loadDemo()">Beispieldaten</button>
+      <button class="danger" onclick="resetAll()">Alles löschen</button>
+      <input type="file" id="importFile" accept="application/json" hidden onchange="importData(this)">
+    </div>
+  </section>
+</main>
+
+<button class="primary fab" onclick="openItem()">+ Ausgabe</button>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog" id="itemForm">
+    <h3 id="dlgTitle">Ausgabe</h3>
+    <div class="field"><label>Bezeichnung</label><input id="fName" required placeholder="z. B. Miete"></div>
+    <div class="grid2">
+      <div class="field"><label>Betrag (€)</label><input id="fAmount" type="number" inputmode="decimal" step="0.01" min="0" required></div>
+      <div class="field"><label>Intervall</label>
+        <select id="fInterval">
+          <option value="1">monatlich</option>
+          <option value="3">vierteljährlich</option>
+          <option value="6">halbjährlich</option>
+          <option value="12">jährlich</option>
+        </select></div>
+    </div>
+    <div class="field"><label>Kategorie</label><input id="fCat" list="cats" placeholder="z. B. Wohnen"></div>
+    <datalist id="cats"></datalist>
+    <div class="grid2">
+      <div class="field"><label>Wer zahlt es?</label>
+        <select id="fPayer">
+          <option value="a">A</option><option value="b">B</option><option value="joint">Gemeinschaftskonto</option>
+        </select></div>
+      <div class="field"><label>Aufteilung</label>
+        <select id="fSplit">
+          <option value="default">Standard</option>
+          <option value="equal">50 / 50</option>
+          <option value="income">nach Einkommen</option>
+          <option value="a">nur A</option>
+          <option value="b">nur B</option>
+        </select></div>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" class="danger" id="delBtn" onclick="deleteItem()">Löschen</button>
+      <span style="display:flex;gap:8px;margin-left:auto">
+        <button type="button" onclick="dlg.close()">Abbrechen</button>
+        <button type="submit" class="primary">Speichern</button>
+      </span>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" hidden></div>
+
+<script>
+const CLOUD = !!(SUPABASE_URL && SUPABASE_ANON_KEY);
+const LOCAL_KEY = 'haushaltskasse.v1';
+const eur = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+const fmt = v => eur.format(Math.round(v * 100) / 100);
+const INTERVALS = { 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' };
+const $ = id => document.getElementById(id);
+const dlg = $('dlg');
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+const defaultSettings = () => ({
+  people: [{ name: 'Person A', income: 0 }, { name: 'Person B', income: 0 }],
+  splitMode: 'equal',
+  customPct: 50
+});
+
+// state = { people, splitMode, customPct, items: [{ id, name, amount, interval, category, payer, split }] }
+let state = { ...defaultSettings(), items: [] };
+let editingId = null;
+let catFilter = null;
+let sb = null;        // Supabase-Client
+let channel = null;   // Realtime-Abo
+
+/* ------------------------------------------------------------------ Speicher */
+
+const Store = {
+  // ---- lokal (Testmodus)
+  loadLocal() {
+    try { const s = JSON.parse(localStorage.getItem(LOCAL_KEY)); if (s && s.items) return s; } catch (e) {}
+    return { ...defaultSettings(), items: [] };
+  },
+  saveLocal() {
+    try { localStorage.setItem(LOCAL_KEY, JSON.stringify(state)); } catch (e) { console.warn('Speichern nicht möglich', e); }
+  },
+
+  // ---- Umrechnung DB <-> App
+  toRow: it => ({ id: it.id, name: it.name, amount: +it.amount || 0, months: +it.interval || 1,
+    category: it.category || null, payer: it.payer, split: it.split, updated_at: new Date().toISOString() }),
+  fromRow: r => ({ id: r.id, name: r.name, amount: +r.amount, interval: +r.months, category: r.category || '',
+    payer: r.payer, split: r.split }),
+  settingsOf: s => ({ people: s.people, splitMode: s.splitMode, customPct: s.customPct }),
+
+  async loadAll() {
+    if (!CLOUD) { state = this.loadLocal(); return; }
+    setSync('lädt …');
+    const [st, it] = await Promise.all([
+      sb.from('settings').select('data').eq('id', 1).maybeSingle(),
+      sb.from('items').select('*')
+    ]);
+    if (st.error) throw st.error;
+    if (it.error) throw it.error;
+    state = { ...defaultSettings(), ...(st.data?.data || {}), items: (it.data || []).map(this.fromRow) };
+    setSync('synchronisiert');
+  },
+
+  _settingsTimer: null,
+  _settingsPending: false,   // eigene Änderung unterwegs -> Live-Updates kurz ignorieren
+  saveSettings() {
+    if (!CLOUD) return this.saveLocal();
+    setSync('speichert …');
+    this._settingsPending = true;
+    clearTimeout(this._settingsTimer);
+    this._settingsTimer = setTimeout(async () => {
+      const { error } = await sb.from('settings')
+        .upsert({ id: 1, data: this.settingsOf(state), updated_at: new Date().toISOString() });
+      this._settingsPending = false;
+      error ? fail(error) : setSync('synchronisiert');
+    }, 600);
+  },
+  async saveItem(it) {
+    if (!CLOUD) return this.saveLocal();
+    setSync('speichert …');
+    const { error } = await sb.from('items').upsert(this.toRow(it));
+    error ? fail(error) : setSync('synchronisiert');
+  },
+  async removeItem(id) {
+    if (!CLOUD) return this.saveLocal();
+    setSync('speichert …');
+    const { error } = await sb.from('items').delete().eq('id', id);
+    error ? fail(error) : setSync('synchronisiert');
+  },
+  // ersetzt alles (Import, Beispieldaten, Reset)
+  async replaceAll(newState) {
+    state = newState;
+    render();
+    if (!CLOUD) return this.saveLocal();
+    setSync('speichert …');
+    const del = await sb.from('items').delete().neq('id', '');
+    if (del.error) return fail(del.error);
+    if (state.items.length) {
+      const ins = await sb.from('items').insert(state.items.map(this.toRow));
+      if (ins.error) return fail(ins.error);
+    }
+    const st = await sb.from('settings').upsert({ id: 1, data: this.settingsOf(state), updated_at: new Date().toISOString() });
+    st.error ? fail(st.error) : setSync('synchronisiert');
+  },
+
+  // Änderungen vom anderen Handy live übernehmen
+  subscribe() {
+    if (!CLOUD || channel) return;
+    channel = sb.channel('haushalt')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, p => {
+        if (p.eventType === 'DELETE') state.items = state.items.filter(x => x.id !== p.old.id);
+        else {
+          const it = this.fromRow(p.new);
+          const i = state.items.findIndex(x => x.id === it.id);
+          i >= 0 ? (state.items[i] = it) : state.items.push(it);
+        }
+        render();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, p => {
+        if (p.new?.data && !this._settingsPending) { Object.assign(state, p.new.data); render(); }
+      })
+      .subscribe(status => {
+        if (status === 'SUBSCRIBED') setSync('synchronisiert');
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') setSync('offline – neu laden');
+      });
+  }
+};
+
+function setSync(t) { $('syncState').textContent = CLOUD ? '● ' + t : 'Lokaler Testmodus'; }
+function fail(err) {
+  console.error(err);
+  setSync('Fehler');
+  toast('Speichern fehlgeschlagen: ' + (err.message || err));
+}
+let toastTimer;
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 4000);
+}
+
+/* --------------------------------------------------------------- Berechnung */
+
+function shareA(mode) {
+  const [A, B] = state.people;
+  switch (mode) {
+    case 'equal': return 0.5;
+    case 'income': { const t = (+A.income || 0) + (+B.income || 0); return t > 0 ? (+A.income || 0) / t : 0.5; }
+    case 'custom': return Math.min(100, Math.max(0, +state.customPct || 0)) / 100;
+    case 'a': return 1;
+    case 'b': return 0;
+    default: return shareA(state.splitMode);
+  }
+}
+const monthly = it => (+it.amount || 0) / (+it.interval || 1);
+
+function calc() {
+  let total = 0, owedA = 0, owedB = 0, paidA = 0, paidB = 0, jointTotal = 0, jointA = 0, jointB = 0;
+  const cats = {};
+  for (const it of state.items) {
+    const m = monthly(it), sa = shareA(it.split);
+    total += m;
+    owedA += m * sa; owedB += m * (1 - sa);
+    if (it.payer === 'a') paidA += m;
+    else if (it.payer === 'b') paidB += m;
+    else { jointTotal += m; jointA += m * sa; jointB += m * (1 - sa); }
+    const c = it.category || 'Sonstiges';
+    cats[c] = (cats[c] || 0) + m;
+  }
+  const balanceA = paidA - (owedA - jointA); // >0: B schuldet A
+  return { total, owedA, owedB, paidA, paidB, jointTotal, jointA, jointB, balanceA, cats };
+}
+
+/* ------------------------------------------------------------------ Anzeige */
+
+function render() {
+  const [A, B] = state.people;
+  const nA = A.name || 'A', nB = B.name || 'B';
+  const r = calc();
+
+  $('subtitle').textContent = `${nA} & ${nB}`;
+  $('kTotal').textContent = fmt(r.total);
+  $('kTotalYear').textContent = fmt(r.total * 12) + ' / Jahr';
+  $('kALabel').innerHTML = `<span class="dot" style="background:var(--a)"></span>Anteil ${esc(nA)}`;
+  $('kBLabel').innerHTML = `<span class="dot" style="background:var(--b)"></span>Anteil ${esc(nB)}`;
+  $('kA').textContent = fmt(r.owedA);
+  $('kB').textContent = fmt(r.owedB);
+  $('kARest').innerHTML = A.income ? restText(A.income - r.owedA) : 'Einkommen eintragen';
+  $('kBRest').innerHTML = B.income ? restText(B.income - r.owedB) : 'Einkommen eintragen';
+
+  const pa = r.total ? r.owedA / r.total * 100 : 50;
+  $('splitbar').innerHTML = `<div style="width:${pa}%;background:var(--a)"></div><div style="width:${100 - pa}%;background:var(--b)"></div>`;
+  const modeTxt = { equal: '50 / 50', income: 'nach Einkommen', custom: 'eigener Prozentsatz' }[state.splitMode];
+  $('splitInfo').textContent = `Tatsächlich: ${nA} ${pa.toFixed(1)} % · ${nB} ${(100 - pa).toFixed(1)} %  (Standard: ${modeTxt})`;
+
+  let html = '';
+  if (r.jointTotal > 0) {
+    html += `Aufs Gemeinschaftskonto pro Monat: ${esc(nA)} ${fmt(r.jointA)}, ${esc(nB)} ${fmt(r.jointB)}<small>Deckt ${fmt(r.jointTotal)} an Kosten, die vom Gemeinschaftskonto abgehen.</small>`;
+  }
+  const bal = r.balanceA;
+  if (r.paidA + r.paidB > 0) {
+    if (html) html += '<div style="height:10px"></div>';
+    if (Math.abs(bal) < 0.005) html += 'Ausgeglichen – niemand muss etwas überweisen.';
+    else if (bal > 0) html += `${esc(nB)} überweist an ${esc(nA)}: ${fmt(bal)} pro Monat`;
+    else html += `${esc(nA)} überweist an ${esc(nB)}: ${fmt(-bal)} pro Monat`;
+    html += `<small>${esc(nA)} zahlt direkt ${fmt(r.paidA)}, ${esc(nB)} zahlt direkt ${fmt(r.paidB)}.</small>`;
+  }
+  if (!html) html = 'Noch keine Ausgaben – leg mit „+ Ausgabe“ los.';
+  $('settle').innerHTML = html;
+
+  const catNames = Object.keys(r.cats).sort((x, y) => r.cats[y] - r.cats[x]);
+  if (catFilter && !r.cats[catFilter]) catFilter = null;
+  $('filter').innerHTML = catNames.length > 1
+    ? [`<button class="chip ${!catFilter ? 'on' : ''}" data-c="">Alle</button>`, ...catNames.map(c => `<button class="chip ${catFilter === c ? 'on' : ''}" data-c="${esc(c)}">${esc(c)}</button>`)].join('')
+    : '';
+
+  const items = state.items.filter(it => !catFilter || (it.category || 'Sonstiges') === catFilter)
+    .slice().sort((x, y) => monthly(y) - monthly(x));
+  $('list').innerHTML = items.length ? items.map(it => {
+    const m = monthly(it), sa = shareA(it.split);
+    const payer = it.payer === 'a' ? [nA, 'var(--a)'] : it.payer === 'b' ? [nB, 'var(--b)'] : ['Gemeinsam', 'var(--joint)'];
+    const splitTxt = it.split === 'a' ? 'nur ' + nA : it.split === 'b' ? 'nur ' + nB : `${Math.round(sa * 100)}/${Math.round((1 - sa) * 100)}`;
+    return `<li class="item" data-id="${esc(it.id)}">
+      <span class="n">${esc(it.name)}</span>
+      <span class="amt">${fmt(m)}<span class="muted" style="font-weight:400"> /M</span></span>
+      <span class="meta"><span class="tag" style="color:${payer[1]}">${esc(payer[0])}</span>${esc(it.category || 'Sonstiges')} · ${esc(splitTxt)}</span>
+      <span class="meta2">${it.interval != 1 ? fmt(+it.amount) + ' ' + INTERVALS[it.interval] : ''}</span>
+    </li>`;
+  }).join('') : '<li class="empty">Keine Ausgaben</li>';
+
+  const max = Math.max(...Object.values(r.cats), 1);
+  $('bars').innerHTML = catNames.length ? catNames.map(c => `
+    <div class="bar"><div class="top"><span>${esc(c)}</span><span>${fmt(r.cats[c])} <span class="muted">(${(r.cats[c] / r.total * 100).toFixed(0)} %)</span></span></div>
+    <div class="track"><div class="fill" style="width:${r.cats[c] / max * 100}%"></div></div></div>`).join('')
+    : '<div class="empty">Noch nichts da</div>';
+  $('cats').innerHTML = [...new Set(['Wohnen', 'Nebenkosten', 'Versicherung', 'Lebensmittel', 'Mobilität', 'Abos', 'Freizeit', ...catNames])]
+    .map(c => `<option value="${esc(c)}">`).join('');
+
+  setVal('nameA', A.name); setVal('nameB', B.name);
+  setVal('incA', A.income || ''); setVal('incB', B.income || '');
+  setVal('customPct', state.customPct);
+  $('customLabel').textContent = `Anteil ${nA} in %`;
+  $('customWrap').style.display = state.splitMode === 'custom' ? '' : 'none';
+  document.querySelectorAll('#splitMode button').forEach(b => b.classList.toggle('on', b.dataset.v === state.splitMode));
+  $('fPayer').options[0].text = nA; $('fPayer').options[1].text = nB;
+  $('fSplit').options[3].text = 'nur ' + nA; $('fSplit').options[4].text = 'nur ' + nB;
+}
+
+function restText(v) { return `Rest: <span class="${v < 0 ? 'neg' : 'pos'}">${fmt(v)}</span>`; }
+function setVal(id, v) { const el = $(id); if (document.activeElement !== el) el.value = v ?? ''; }
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+/* ------------------------------------------------------------------- Events */
+
+[['nameA', 0, 'name'], ['nameB', 1, 'name'], ['incA', 0, 'income'], ['incB', 1, 'income']].forEach(([id, i, k]) => {
+  $(id).addEventListener('input', e => {
+    state.people[i][k] = k === 'income' ? (parseFloat(e.target.value) || 0) : e.target.value;
+    Store.saveSettings(); render();
+  });
+});
+$('customPct').addEventListener('input', e => { state.customPct = parseFloat(e.target.value) || 0; Store.saveSettings(); render(); });
+$('splitMode').addEventListener('click', e => { const v = e.target.dataset.v; if (v) { state.splitMode = v; Store.saveSettings(); render(); } });
+$('filter').addEventListener('click', e => { if (e.target.dataset.c !== undefined) { catFilter = e.target.dataset.c || null; render(); } });
+$('list').addEventListener('click', e => { const li = e.target.closest('.item'); if (li) openItem(li.dataset.id); });
+
+function openItem(id) {
+  editingId = id || null;
+  const it = state.items.find(x => x.id === id) || { name: '', amount: '', interval: 1, category: '', payer: 'a', split: 'default' };
+  $('dlgTitle').textContent = id ? 'Ausgabe bearbeiten' : 'Neue Ausgabe';
+  $('fName').value = it.name; $('fAmount').value = it.amount; $('fInterval').value = it.interval;
+  $('fCat').value = it.category; $('fPayer').value = it.payer; $('fSplit').value = it.split;
+  $('delBtn').style.visibility = id ? 'visible' : 'hidden';
+  dlg.showModal();
+  if (!id) setTimeout(() => $('fName').focus(), 50);
+}
+$('itemForm').addEventListener('submit', () => {
+  const data = {
+    name: $('fName').value.trim(), amount: parseFloat($('fAmount').value) || 0, interval: +$('fInterval').value,
+    category: $('fCat').value.trim(), payer: $('fPayer').value, split: $('fSplit').value
+  };
+  let it = editingId && state.items.find(x => x.id === editingId);
+  if (it) Object.assign(it, data);
+  else { it = { id: uid(), ...data }; state.items.push(it); }
+  render();
+  Store.saveItem(it);
+});
+function deleteItem() {
+  if (!confirm('Diese Ausgabe löschen?')) return;
+  const id = editingId;
+  state.items = state.items.filter(x => x.id !== id);
+  render(); dlg.close();
+  Store.removeItem(id);
+}
+
+function exportData() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `haushaltskasse-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function importData(input) {
+  const f = input.files[0]; if (!f) return;
+  f.text().then(t => {
+    const s = JSON.parse(t);
+    if (!Array.isArray(s.items) || !Array.isArray(s.people)) throw new Error('Ungültige Datei');
+    if (!confirm('Alle aktuellen Daten durch die Datei ersetzen?')) return;
+    return Store.replaceAll({ ...defaultSettings(), ...Store.settingsOf(s), items: s.items }).then(() => toast('Import erfolgreich'));
+  }).catch(e => alert('Import fehlgeschlagen: ' + e.message));
+  input.value = '';
+}
+function resetAll() {
+  if (!confirm('Wirklich alle Daten löschen – auch für deine Partnerin?')) return;
+  Store.replaceAll({ ...defaultSettings(), items: [] });
+}
+function loadDemo() {
+  if (state.items.length && !confirm('Vorhandene Ausgaben durch Beispieldaten ersetzen?')) return;
+  const people = state.people.map((p, i) => ({ ...p, income: p.income || [2800, 2200][i] }));
+  Store.replaceAll({ ...Store.settingsOf(state), people, items: [
+    { name: 'Warmmiete', amount: 1150, interval: 1, category: 'Wohnen', payer: 'joint', split: 'default' },
+    { name: 'Strom', amount: 85, interval: 1, category: 'Nebenkosten', payer: 'a', split: 'default' },
+    { name: 'Internet', amount: 40, interval: 1, category: 'Nebenkosten', payer: 'b', split: 'default' },
+    { name: 'Rundfunkbeitrag', amount: 55.08, interval: 3, category: 'Nebenkosten', payer: 'a', split: 'equal' },
+    { name: 'Hausratversicherung', amount: 96, interval: 12, category: 'Versicherung', payer: 'b', split: 'default' },
+    { name: 'Lebensmittel', amount: 600, interval: 1, category: 'Lebensmittel', payer: 'joint', split: 'default' },
+    { name: 'Netflix', amount: 13.99, interval: 1, category: 'Abos', payer: 'a', split: 'equal' },
+    { name: 'Fitnessstudio', amount: 30, interval: 1, category: 'Freizeit', payer: 'b', split: 'b' }
+  ].map(x => ({ id: uid(), ...x })) });
+}
+
+/* -------------------------------------------------------------- Login & Start */
+
+function show(view) {
+  $('loading').hidden = view !== 'loading';
+  $('login').hidden = view !== 'login';
+  $('setpw').hidden = view !== 'setpw';
+  $('app').hidden = view !== 'app';
+}
+
+async function startApp() {
+  show('loading');
+  try {
+    await Store.loadAll();
+  } catch (e) {
+    console.error(e);
+    show('login');
+    $('lErr').textContent = 'Kein Zugriff auf die Daten. Ist deine E-Mail in „allowed_users“ eingetragen? (' + (e.message || e) + ')';
+    return;
+  }
+  render();
+  show('app');
+  Store.subscribe();
+}
+
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('lErr').textContent = '';
+  $('lBtn').disabled = true;
+  const { error } = await sb.auth.signInWithPassword({ email: $('lEmail').value.trim(), password: $('lPass').value });
+  $('lBtn').disabled = false;
+  if (error) { $('lErr').textContent = error.message === 'Invalid login credentials' ? 'E-Mail oder Passwort falsch.' : error.message; return; }
+  $('lPass').value = '';
+  startApp();
+});
+
+$('forgotLink').addEventListener('click', async e => {
+  e.preventDefault();
+  const email = $('lEmail').value.trim();
+  if (!email) { $('lErr').textContent = 'Bitte zuerst oben deine E-Mail eintragen.'; return; }
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  $('lErr').textContent = error ? error.message : 'Falls die Adresse bekannt ist, kommt gleich eine Mail mit einem Link.';
+});
+
+$('setpwForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('pwErr').textContent = '';
+  if ($('pw1').value !== $('pw2').value) { $('pwErr').textContent = 'Die Passwörter stimmen nicht überein.'; return; }
+  $('pwBtn').disabled = true;
+  const { error } = await sb.auth.updateUser({ password: $('pw1').value });
+  $('pwBtn').disabled = false;
+  if (error) { $('pwErr').textContent = error.message; return; }
+  $('pw1').value = $('pw2').value = '';
+  startApp();
+});
+
+async function logout() {
+  if (channel) { sb.removeChannel(channel); channel = null; }
+  await sb.auth.signOut();
+  state = { ...defaultSettings(), items: [] };
+  show('login');
+}
+
+// Beim Zurückkehren in die App (Handy aus dem Hintergrund) frisch laden
+document.addEventListener('visibilitychange', () => {
+  if (CLOUD && document.visibilityState === 'visible' && !$('app').hidden && !dlg.open) {
+    Store.loadAll().then(render).catch(fail);
+  }
+});
+
+(async function init() {
+  if (!CLOUD) {
+    $('dataInfo').textContent = 'Lokaler Testmodus: Die Daten liegen nur in diesem Browser. Trage oben im HTML die Supabase-Zugangsdaten ein, um Login und Sync zu aktivieren.';
+    setSync();
+    state = Store.loadLocal();
+    render(); show('app');
+    return;
+  }
+  if (!window.supabase) { show('login'); $('lErr').textContent = 'Supabase-Bibliothek konnte nicht geladen werden (keine Internetverbindung?).'; return; }
+  // Kommt man über einen Einladungs- oder Passwort-Link? (Infos stehen im #-Teil der URL)
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const linkType = hash.get('type');               // 'invite' | 'recovery' | …
+  const linkError = hash.get('error_description');
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY,
+    { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } });
+  $('dataInfo').textContent = 'Die Daten liegen in eurer Supabase-Datenbank und werden zwischen euren Geräten live synchronisiert. Export = zusätzliches Backup.';
+  $('logoutBtn').hidden = false;
+  const { data: { session } } = await sb.auth.getSession();
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  if (linkError) { show('login'); $('lErr').textContent = 'Der Link ist ungültig oder abgelaufen. Nutze „Passwort vergessen?“ für einen neuen.'; return; }
+  if (session && (linkType === 'invite' || linkType === 'recovery')) {
+    $('setpwInfo').textContent = `Angemeldet als ${session.user.email}. Wähle jetzt dein Passwort.`;
+    show('setpw');
+    return;
+  }
+  session ? startApp() : show('login');
+})();
+</script>
+</body>
+</html>

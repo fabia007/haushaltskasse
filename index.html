@@ -57,7 +57,7 @@
     background: var(--surface); border: 1px solid var(--line); padding: 5px 10px; border-radius: 99px; }
   .sync i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
   .sync.busy i { background: var(--warn); } .sync.err i { background: var(--neg); }
-  main { padding-bottom: calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)); }
+  main.wrap { padding-bottom: calc(var(--nav-h) + 96px + env(safe-area-inset-bottom)); }
   .view { display: grid; gap: 12px; padding-top: 2px; animation: fade .25s ease; align-items: start; }
   .blk { display: grid; gap: 8px; }
   @media (min-width: 900px) {
@@ -67,8 +67,7 @@
     #v-items { grid-template-columns: auto 1fr; }
     #v-items > .seg { min-width: 420px; }
     #v-items > .sumline, #v-items > #groups { grid-column: 1 / -1; }
-    #groups { display: block !important; columns: 2; column-gap: 12px; }
-    #groups .group { break-inside: avoid; margin-bottom: 8px; }
+    #groups.two { grid-template-columns: 1fr 1fr; gap: 12px !important; align-items: start; }
   }
   @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
   h2.sec { margin: 4px 2px 0; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em;
@@ -156,6 +155,7 @@
   .group-h .chev { color: var(--faint); transition: transform .2s; font-size: 10px; }
   .group.open .chev { transform: rotate(90deg); }
   #groups { gap: 8px !important; }
+  .gcol { display: grid; gap: 8px; align-content: start; }
   .row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; width: 100%; padding: 9px 14px 9px 34px; text-align: left; border-top: 1px solid var(--line); }
   .row:hover { background: var(--surface-2); }
   .row .ic { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; font-size: 13px; font-weight: 700; }
@@ -492,6 +492,7 @@ const fmt0 = v => eur0.format(Math.round(+v || 0));
 const INTERVALS = { 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' };
 const CAT_COLORS = ['#10b981', '#3b82f6', '#f59e0b', '#8b5cf6', '#f43f5e', '#06b6d4', '#84cc16', '#ec4899', '#64748b', '#eab308', '#14b8a6'];
 const $ = id => document.getElementById(id);
+const WIDE = matchMedia('(min-width: 900px)');
 const dlg = $('dlg'), goalDlg = $('goalDlg');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -761,10 +762,10 @@ function renderItems(r, color) {
   items.forEach(it => (groups[it.category || 'Sonstiges'] ||= []).push(it));
   const order = Object.keys(groups).sort((x, y) => groups[y].reduce((s, i) => s + monthly(i), 0) - groups[x].reduce((s, i) => s + monthly(i), 0));
   const expandAll = !!q;
-  $('groups').innerHTML = order.length ? order.map(c => {
+  const parts = order.map(c => {
     const list = groups[c].sort((x, y) => monthly(y) - monthly(x));
     const col = color(c) || '#64748b', open = expandAll || openCats.has(c);
-    return `<div class="group ${open ? 'open' : ''}"><button class="group-h" data-cat-toggle="${esc(c)}"><i style="background:${col}"></i>
+    return { w: 1.3 + (open ? list.length : 0), html: `<div class="group ${open ? 'open' : ''}"><button class="group-h" data-cat-toggle="${esc(c)}"><i style="background:${col}"></i>
         <span class="gn">${esc(c)}<span class="gc">${list.length}</span></span><span class="gs num">${fmt(list.reduce((s, i) => s + monthly(i), 0))}</span><span class="chev">▶</span></button>` +
       (open ? list.map(it => {
         const ac = acctColor(it.payer), sa = shareA(it.split);
@@ -776,8 +777,18 @@ function renderItems(r, color) {
           <span style="min-width:0"><span class="n"><i class="pd" style="background:${ac}"></i>${esc(it.name)}</span><span class="m num">${meta}</span></span>
           <span class="r"><b class="num">${fmt(monthly(it))}</b></span>
         </button>`;
-      }).join('') : '') + '</div>';
-  }).join('') : `<div class="group"><div class="empty">${q ? 'Nichts gefunden' : 'Noch keine Ausgaben – tippe auf +'}</div></div>`;
+      }).join('') : '') + '</div>' };
+  });
+  const two = parts.length > 1 && WIDE.matches;
+  $('groups').classList.toggle('two', two);
+  if (!parts.length) $('groups').innerHTML = `<div class="group"><div class="empty">${q ? 'Nichts gefunden' : 'Noch keine Ausgaben – tippe auf +'}</div></div>`;
+  else if (!two) $('groups').innerHTML = parts.map(g => g.html).join('');
+  else {
+    // Kategorien auf zwei feste Spalten verteilen – immer in die gerade kürzere
+    const cols = [[], []], h = [0, 0];
+    parts.forEach(g => { const i = h[0] <= h[1] ? 0 : 1; cols[i].push(g.html); h[i] += g.w; });
+    $('groups').innerHTML = cols.map(c => `<div class="gcol">${c.join('')}</div>`).join('');
+  }
   $('expandAll').textContent = order.length && order.every(c => openCats.has(c)) ? 'Alle zuklappen' : 'Alle aufklappen';
 
   $('cats').innerHTML = [...new Set(['Wohnen', 'Nebenkosten', 'Mobilität', 'Lebensmittel', 'Handy & Abos', 'Raten & Kredite', 'Versicherung & Vorsorge', 'Gebühren', 'Puffer', ...Object.keys(r.cats)])]
@@ -833,6 +844,7 @@ function go(v) {
   $('fab').hidden = !(v === 'home' || v === 'items');
   window.scrollTo({ top: 0 });
 }
+WIDE.addEventListener('change', () => render());
 document.querySelector('nav.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(b.dataset.view); });
 $('accounts').addEventListener('click', e => { const b = e.target.closest('[data-acct]'); if (b) { acctFilter = b.dataset.acct; query = ''; $('q').value = ''; openCats = new Set(state.items.filter(i => i.payer === acctFilter).map(i => i.category || 'Sonstiges')); render(); go('items'); } });
 $('legend').addEventListener('click', e => {

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f4f5f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b0d12" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -35,8 +36,9 @@
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   [hidden] { display: none !important; }
-  html { -webkit-text-size-adjust: 100%; }
-  body { margin: 0; background: var(--bg); color: var(--text);
+  :root { color-scheme: light dark; }
+  html { -webkit-text-size-adjust: 100%; background: var(--bg); min-height: 100%; }
+  body { margin: 0; min-height: 100vh; min-height: 100dvh; background: var(--bg); color: var(--text);
     font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     font-feature-settings: "tnum" 1, "cv11" 1; }
   .num { font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
@@ -62,7 +64,11 @@
     .wrap { max-width: 1040px; }
     #v-home, #v-save, #v-settings { grid-template-columns: 1fr 1fr; }
     #v-home .hero, #v-home .blk-wide, #v-save > .card:first-child { grid-column: 1 / -1; }
-    #v-items { max-width: 720px; margin: 0 auto; width: 100%; }
+    #v-items { grid-template-columns: auto 1fr; }
+    #v-items > .seg { min-width: 420px; }
+    #v-items > .sumline, #v-items > #groups { grid-column: 1 / -1; }
+    #groups { display: block !important; columns: 2; column-gap: 12px; }
+    #groups .group { break-inside: avoid; margin-bottom: 8px; }
   }
   @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
   h2.sec { margin: 4px 2px 0; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em;
@@ -341,7 +347,7 @@
       <div class="seg" id="acctFilter"></div>
       <label class="search"><svg width="18" height="18" class="muted"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Suchen …" autocomplete="off"></label>
       <div class="sumline"><span class="muted small"><span id="itemsCount"></span> · <a href="#" class="link" id="expandAll">Alle aufklappen</a></span><b class="num" id="itemsSum"></b></div>
-      <div id="groups" style="display:grid;gap:14px"></div>
+      <div id="groups" style="display:grid;gap:8px"></div>
     </section>
 
     <!-- ================= Sparen ================= -->

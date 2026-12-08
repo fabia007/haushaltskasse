@@ -56,13 +56,20 @@
   .sync i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
   .sync.busy i { background: var(--warn); } .sync.err i { background: var(--neg); }
   main { padding-bottom: calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)); }
-  .view { display: grid; gap: 14px; padding-top: 4px; animation: fade .25s ease; }
+  .view { display: grid; gap: 12px; padding-top: 2px; animation: fade .25s ease; align-items: start; }
+  .blk { display: grid; gap: 8px; }
+  @media (min-width: 900px) {
+    .wrap { max-width: 1040px; }
+    #v-home, #v-save, #v-settings { grid-template-columns: 1fr 1fr; }
+    #v-home .hero, #v-home .blk-wide, #v-save > .card:first-child { grid-column: 1 / -1; }
+    #v-items { max-width: 720px; margin: 0 auto; width: 100%; }
+  }
   @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-  h2.sec { margin: 10px 2px -2px; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em;
+  h2.sec { margin: 4px 2px 0; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em;
     display: flex; justify-content: space-between; align-items: center; }
   h2.sec button { text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--accent-strong); font-weight: 600; }
 
-  .card { background: var(--surface); border-radius: var(--r-lg); padding: 18px; box-shadow: var(--shadow); border: 1px solid var(--line); }
+  .card { background: var(--surface); border-radius: var(--r-lg); padding: 16px; box-shadow: var(--shadow); border: 1px solid var(--line); }
   .card h3 { margin: 0 0 12px; font-size: 15px; font-weight: 650; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .muted { color: var(--muted); } .small { font-size: 13px; } .tiny { font-size: 12px; }
   .pos { color: var(--pos); } .neg { color: var(--neg); }
@@ -71,22 +78,34 @@
   @media (max-width: 520px) { .grid3 { grid-template-columns: 1fr; } }
 
   /* ---------- Hero */
-  .hero { background: var(--ink); color: var(--ink-text); border-radius: var(--r-lg); padding: 22px; position: relative; overflow: hidden; }
+  .hero { background: var(--ink); color: var(--ink-text); border-radius: var(--r-lg); padding: 18px; position: relative; overflow: hidden; }
+  .hero-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; position: relative; z-index: 1; }
+  .hero-side { display: grid; gap: 6px; text-align: right; }
+  .hero-side span { display: block; font-size: 11px; opacity: .6; }
+  .hero-side b { font-size: 15px; font-weight: 650; }
   .hero::after { content: ""; position: absolute; right: -60px; top: -80px; width: 240px; height: 240px; border-radius: 50%;
     background: radial-gradient(circle, rgba(52,211,153,.35), transparent 65%); pointer-events: none; }
   .hero .lbl { font-size: 13px; opacity: .7; }
-  .hero .big { font-size: 40px; font-weight: 750; line-height: 1.1; margin: 4px 0 2px; letter-spacing: -.03em; }
+  .hero .big { font-size: 34px; font-weight: 750; line-height: 1.1; margin: 2px 0 0; letter-spacing: -.03em; }
   .hero .sub { font-size: 13px; opacity: .7; }
   .hero .pill { display: inline-block; font-size: 12px; padding: 3px 9px; border-radius: 99px; background: rgba(255,255,255,.1); margin-top: 10px; }
   .hero-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; position: relative; z-index: 1; }
   .hero-stats div { background: rgba(255,255,255,.07); border-radius: var(--r-sm); padding: 10px 12px; }
   .hero-stats b { display: block; font-size: 17px; font-weight: 650; }
   .hero-stats span { font-size: 12px; opacity: .65; }
-  .meter { height: 8px; background: rgba(255,255,255,.1); border-radius: 99px; overflow: hidden; margin-top: 14px; display: flex; }
+  .meter { height: 6px; background: rgba(255,255,255,.1); border-radius: 99px; overflow: hidden; margin: 14px 0 8px; display: flex; position: relative; z-index: 1; }
   .meter div { height: 100%; }
 
   /* ---------- Transfers & accounts */
-  .flow { display: grid; gap: 10px; }
+  .flow { display: grid; gap: 8px; }
+  .flow.two { grid-template-columns: 1fr 1fr; }
+  .tile { background: var(--surface-2); border-radius: var(--r); padding: 12px; display: grid; gap: 2px; min-width: 0; }
+  .tile .h { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+  .tile .h .av { width: 24px; height: 24px; border-radius: 8px; font-size: 12px; }
+  .tile .amt { font-size: 20px; font-weight: 750; letter-spacing: -.02em; margin-top: 4px; }
+  .tile .s { font-size: 11px; color: var(--muted); }
+  .note { font-size: 12px; color: var(--muted); margin-top: 10px; display: flex; justify-content: space-between; gap: 8px; }
+  .note:empty { display: none; }
   .flow-row { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--r); background: var(--surface-2); }
   .av { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 15px; flex: none; }
   .flow-row .who { flex: 1; min-width: 0; }
@@ -95,19 +114,21 @@
   .flow-row .amt { font-weight: 700; font-size: 17px; }
   .arrow { color: var(--faint); }
 
-  .acct { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px; text-align: left; box-shadow: var(--shadow);
-    display: grid; gap: 4px; transition: transform .15s; }
+  .accts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .acct { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 11px 12px; text-align: left; box-shadow: var(--shadow);
+    display: grid; gap: 2px; transition: transform .15s; min-width: 0; }
   .acct:active { transform: scale(.98); }
-  .acct .t { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .acct .t { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; }
   .acct .t i { width: 8px; height: 8px; border-radius: 50%; }
-  .acct .v { font-size: 20px; font-weight: 700; }
-  .acct .s { font-size: 12px; color: var(--muted); }
+  .acct .v { font-size: 16px; font-weight: 700; white-space: nowrap; }
+  .acct .s { font-size: 11px; color: var(--muted); }
 
   /* ---------- Donut */
-  .donut-wrap { display: grid; grid-template-columns: 150px 1fr; gap: 18px; align-items: center; }
-  @media (max-width: 420px) { .donut-wrap { grid-template-columns: 1fr; justify-items: center; } }
-  .legend { display: grid; gap: 7px; width: 100%; }
-  .legend button { display: grid; grid-template-columns: 10px 1fr auto; gap: 10px; align-items: center; font-size: 13px; text-align: left; padding: 2px 0; }
+  .donut-wrap { display: grid; grid-template-columns: 112px 1fr; gap: 14px; align-items: center; }
+  .legend { display: grid; gap: 5px; width: 100%; min-width: 0; }
+  .legend button { display: grid; grid-template-columns: 9px 1fr auto; gap: 8px; align-items: center; font-size: 12.5px; text-align: left; padding: 1px 0; min-width: 0; }
+  .legend button > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .legend .more { color: var(--accent-strong); font-weight: 600; grid-template-columns: 1fr; }
   .legend i { width: 10px; height: 10px; border-radius: 3px; }
   .legend .p { color: var(--muted); font-size: 12px; margin-left: 6px; }
 
@@ -119,14 +140,21 @@
   .search { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 0 12px; }
   .search input { border: 0; background: transparent; outline: none; padding: 11px 0; width: 100%; }
   .sumline { display: flex; justify-content: space-between; align-items: baseline; padding: 0 4px; }
-  .sumline b { font-size: 22px; font-weight: 750; letter-spacing: -.02em; }
+  .sumline b { font-size: 20px; font-weight: 750; letter-spacing: -.02em; }
   .group { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); overflow: hidden; }
-  .group-h { display: flex; justify-content: space-between; padding: 12px 16px 6px; font-size: 12px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
-  .row { display: grid; grid-template-columns: 36px 1fr auto; gap: 12px; align-items: center; width: 100%; padding: 11px 16px; text-align: left; border-top: 1px solid var(--line); }
-  .group-h + .row { border-top: 0; }
+  .group-h { display: grid; grid-template-columns: 10px 1fr auto auto; gap: 10px; align-items: center; width: 100%; padding: 12px 14px; text-align: left; }
+  .group-h i { width: 10px; height: 10px; border-radius: 3px; }
+  .group-h .gn { font-weight: 650; font-size: 14px; }
+  .group-h .gc { font-size: 12px; color: var(--muted); margin-left: 6px; font-weight: 500; }
+  .group-h .gs { font-weight: 650; }
+  .group-h .chev { color: var(--faint); transition: transform .2s; font-size: 10px; }
+  .group.open .chev { transform: rotate(90deg); }
+  #groups { gap: 8px !important; }
+  .row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; width: 100%; padding: 9px 14px 9px 34px; text-align: left; border-top: 1px solid var(--line); }
   .row:hover { background: var(--surface-2); }
   .row .ic { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; font-size: 13px; font-weight: 700; }
-  .row .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .n { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 7px; }
+  .row .n .pd { width: 7px; height: 7px; border-radius: 50%; flex: none; }
   .row .m { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .row .r { text-align: right; }
   .row .r b { font-weight: 650; display: block; }
@@ -135,18 +163,24 @@
   .empty { text-align: center; color: var(--muted); padding: 28px 16px; }
 
   /* ---------- Savings */
-  .goal { display: grid; gap: 8px; padding: 14px 0; border-top: 1px solid var(--line); cursor: pointer; }
+  .goal { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--line); cursor: pointer; }
   .goal:first-of-type { border-top: 0; padding-top: 0; }
   .goal .top { display: flex; justify-content: space-between; gap: 10px; }
   .goal .top b { font-weight: 650; }
   .bar { height: 10px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
   .bar div { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), #22d3ee); }
+  .ptiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .ptiles div { background: var(--surface-2); border-radius: 14px; padding: 10px 12px; }
+  .ptiles span { display: block; font-size: 11px; color: var(--muted); }
+  .ptiles b { font-size: 15px; }
+  details.more summary { cursor: pointer; font-size: 13px; color: var(--accent-strong); font-weight: 600; margin-top: 12px; list-style: none; }
+  details.more summary::-webkit-details-marker { display: none; }
   table.proj { width: 100%; border-collapse: collapse; font-size: 14px; }
   table.proj td { padding: 9px 2px; border-top: 1px solid var(--line); }
   table.proj tr:first-child td { border-top: 0; }
   table.proj td:last-child { text-align: right; font-weight: 600; }
   .balance-edit { display: flex; align-items: center; gap: 8px; }
-  .balance-edit input { font-size: 28px; font-weight: 750; width: 100%; border: 0; background: transparent; padding: 0; outline: none; letter-spacing: -.02em; }
+  .balance-edit input { font-size: 26px; font-weight: 750; width: 100%; border: 0; background: transparent; padding: 0; outline: none; letter-spacing: -.02em; }
 
   /* ---------- Forms */
   .field { display: grid; gap: 6px; margin-bottom: 12px; }
@@ -202,6 +236,8 @@
   .auth { width: min(400px, 100%); }
   .auth .logo { width: 48px; height: 48px; border-radius: 15px; margin-bottom: 18px; }
   .auth h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: -.02em; }
+  .check { display: flex; align-items: center; gap: 10px; font-size: 14px; margin: 2px 0 6px; cursor: pointer; }
+  .check input { width: 18px; height: 18px; accent-color: var(--accent-strong); }
   .err { color: var(--neg); font-size: 13px; min-height: 18px; margin: 2px 0 10px; }
   .link { color: var(--muted); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
   #toast { position: fixed; left: 50%; bottom: calc(var(--nav-h) + 90px); transform: translateX(-50%); background: var(--ink); color: var(--ink-text);
@@ -240,6 +276,7 @@
     <p class="muted" style="margin:0 0 22px">Melde dich an, um eure Finanzen zu sehen.</p>
     <div class="field"><label for="lEmail">E-Mail</label><input class="input" id="lEmail" type="email" autocomplete="username" required></div>
     <div class="field"><label for="lPass">Passwort</label><input class="input" id="lPass" type="password" autocomplete="current-password" required></div>
+    <label class="check"><input type="checkbox" id="lRemember" checked> 30 Tage angemeldet bleiben</label>
     <div class="err" id="lErr"></div>
     <button class="btn primary block" id="lBtn">Anmelden</button>
     <p style="text-align:center;margin:16px 0 0"><a href="#" id="forgotLink" class="link">Passwort vergessen?</a></p>
@@ -270,28 +307,32 @@
     <!-- ================= Übersicht ================= -->
     <section class="view" id="v-home">
       <div class="hero">
-        <div class="lbl" id="heroLbl">Übrig pro Monat</div>
-        <div class="big num" id="heroBig">0 €</div>
-        <div class="sub num" id="heroSub"></div>
+        <div class="hero-top">
+          <div><div class="lbl" id="heroLbl">Übrig pro Monat</div><div class="big num" id="heroBig">0 €</div></div>
+          <div class="hero-side num"><div><span>Einnahmen</span><b id="hsIn">0 €</b></div><div><span>Fixkosten</span><b id="hsOut">0 €</b></div></div>
+        </div>
         <div class="meter" id="heroMeter"></div>
-        <div class="hero-stats">
-          <div><b class="num" id="hsIn">0 €</b><span>Einnahmen</span></div>
-          <div><b class="num" id="hsOut">0 €</b><span>Fixkosten</span></div>
+        <div class="sub num" id="heroSub"></div>
+      </div>
+
+      <div class="blk">
+        <h2 class="sec" id="flowTitle">Überweisungen aufs Gemeinschaftskonto</h2>
+        <div class="card"><div class="flow" id="flow"></div><div class="note num" id="flowNote"></div></div>
+      </div>
+
+      <div class="blk">
+        <h2 class="sec">Kategorien</h2>
+        <div class="card">
+          <div class="donut-wrap">
+            <svg id="donut" viewBox="0 0 120 120" width="112" height="112" role="img" aria-label="Ausgaben nach Kategorie"></svg>
+            <div class="legend" id="legend"></div>
+          </div>
         </div>
       </div>
 
-      <h2 class="sec" id="flowTitle">Überweisungen zum Monatsanfang</h2>
-      <div class="card"><div class="flow" id="flow"></div></div>
-
-      <h2 class="sec">Konten</h2>
-      <div class="grid3" id="accounts"></div>
-
-      <h2 class="sec">Wohin das Geld geht</h2>
-      <div class="card">
-        <div class="donut-wrap">
-          <svg id="donut" viewBox="0 0 120 120" width="150" height="150" role="img" aria-label="Ausgaben nach Kategorie"></svg>
-          <div class="legend" id="legend"></div>
-        </div>
+      <div class="blk blk-wide">
+        <h2 class="sec">Konten <span class="tiny" style="text-transform:none;letter-spacing:0;font-weight:500">Abbuchungen / Monat</span></h2>
+        <div class="accts" id="accounts"></div>
       </div>
     </section>
 
@@ -299,7 +340,7 @@
     <section class="view" id="v-items" hidden>
       <div class="seg" id="acctFilter"></div>
       <label class="search"><svg width="18" height="18" class="muted"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Suchen …" autocomplete="off"></label>
-      <div class="sumline"><span class="muted small" id="itemsCount"></span><b class="num" id="itemsSum"></b></div>
+      <div class="sumline"><span class="muted small"><span id="itemsCount"></span> · <a href="#" class="link" id="expandAll">Alle aufklappen</a></span><b class="num" id="itemsSum"></b></div>
       <div id="groups" style="display:grid;gap:14px"></div>
     </section>
 
@@ -313,20 +354,27 @@
           <div style="background:var(--surface-2);border-radius:14px;padding:12px">
             <div class="tiny muted">Sparbetrag / Monat</div><b class="num" id="saveMonthly" style="font-size:18px"></b></div>
           <div style="background:var(--surface-2);border-radius:14px;padding:12px">
-            <div class="tiny muted">In 12 Monaten</div><b class="num" id="save12" style="font-size:18px"></b></div>
+            <div class="tiny muted">Sparbetrag / Jahr</div><b class="num" id="save12" style="font-size:18px"></b></div>
         </div>
       </div>
 
-      <h2 class="sec">Sparziele <button onclick="openGoal()">+ Ziel</button></h2>
-      <div class="card" id="goals"></div>
+      <div class="blk">
+        <h2 class="sec">Sparziele <button onclick="openGoal()">+ Ziel</button></h2>
+        <div class="card" id="goals"></div>
+      </div>
 
-      <h2 class="sec">Prognose</h2>
-      <div class="card"><table class="proj num" id="proj"></table></div>
+      <div class="blk">
+        <h2 class="sec">Prognose</h2>
+        <div class="card">
+          <div class="ptiles num" id="ptiles"></div>
+          <details class="more"><summary>Alle 12 Monate anzeigen</summary><table class="proj num" id="proj" style="margin-top:8px"></table></details>
+        </div>
+      </div>
     </section>
 
     <!-- ================= Einstellungen ================= -->
     <section class="view" id="v-settings" hidden>
-      <h2 class="sec">Personen</h2>
+      <div class="blk"><h2 class="sec">Personen</h2>
       <div class="card">
         <div class="grid2">
           <div class="field"><label>Name 1</label><input class="input" id="nameA" autocomplete="off"></div>
@@ -334,9 +382,9 @@
           <div class="field"><label>Name 2</label><input class="input" id="nameB" autocomplete="off"></div>
           <div class="field"><label>Netto-Gehalt</label><input class="input num" id="incB" type="number" inputmode="decimal" step="0.01" min="0"></div>
         </div>
-      </div>
+      </div></div>
 
-      <h2 class="sec">Rechenweise</h2>
+      <div class="blk"><h2 class="sec">Rechenweise</h2>
       <div class="card">
         <div class="seg-choice" id="modes">
           <button class="choice" data-v="pool"><i class="dot"></i><div><b>Gemeinsamer Topf</b><span>Alles wird gemeinsam bezahlt. Jeder überweist aufs Gemeinschaftskonto, was nach den Abbuchungen auf dem eigenen Konto übrig bleibt.</span></div></button>
@@ -345,9 +393,9 @@
           <button class="choice" data-v="custom"><i class="dot"></i><div><b>Eigener Prozentsatz</b><span>Ihr legt den Anteil selbst fest.</span></div></button>
         </div>
         <div class="field" id="customWrap" style="margin:12px 0 0"><label id="customLabel">Anteil in %</label><input class="input num" id="customPct" type="number" inputmode="decimal" min="0" max="100" step="1"></div>
-      </div>
+      </div></div>
 
-      <h2 class="sec">Daten</h2>
+      <div class="blk"><h2 class="sec">Daten</h2>
       <div class="card">
         <p class="small muted" style="margin:0 0 12px" id="dataInfo"></p>
         <div class="btns">
@@ -356,13 +404,14 @@
           <button class="btn danger" onclick="resetAll()">Alles löschen</button>
           <input type="file" id="importFile" accept="application/json" hidden onchange="importData(this)">
         </div>
-      </div>
+      </div></div>
 
-      <h2 class="sec">Konto</h2>
+      <div class="blk"><h2 class="sec">Konto</h2>
       <div class="card">
         <div class="small" id="whoami" style="margin-bottom:12px"></div>
+        <div class="small muted" id="rememberInfo" style="margin:-4px 0 12px"></div>
         <button class="btn" id="logoutBtn" onclick="logout()">Abmelden</button>
-      </div>
+      </div></div>
     </section>
   </main>
 
@@ -448,9 +497,30 @@ const defaultSettings = () => ({
 });
 
 let state = { ...defaultSettings(), items: [] };
-let view = 'home', acctFilter = 'all', query = '';
+let view = 'home', acctFilter = 'all', query = '', openCats = new Set();
 let editingId = null, editingGoal = null, fPayer = 'joint';
 let sb = null, channel = null;
+
+/* 30 Tage angemeldet bleiben: Sitzung liegt dann in localStorage (bleibt nach Schließen),
+   sonst nur in sessionStorage (weg, sobald der Browser/Tab geschlossen wird). */
+const REMEMBER_KEY = 'hk.rememberUntil', REMEMBER_DAYS = 30;
+const safe = f => { try { return f(); } catch (e) { return null; } };
+const rememberUntil = () => +(safe(() => localStorage.getItem(REMEMBER_KEY)) || 0);
+const remembering = () => rememberUntil() > Date.now();
+function setRemember(on) {
+  safe(() => on ? localStorage.setItem(REMEMBER_KEY, String(Date.now() + REMEMBER_DAYS * 864e5)) : localStorage.removeItem(REMEMBER_KEY));
+  // vorhandene Sitzung in den passenden Speicher umziehen
+  const [from, to] = on ? [sessionStorage, localStorage] : [localStorage, sessionStorage];
+  safe(() => Object.keys(from).filter(k => k.startsWith('sb-')).forEach(k => { to.setItem(k, from.getItem(k)); from.removeItem(k); }));
+}
+const authStorage = {
+  getItem: k => safe(() => localStorage.getItem(k) ?? sessionStorage.getItem(k)),
+  setItem: (k, v) => safe(() => {
+    if (remembering()) { localStorage.setItem(k, v); sessionStorage.removeItem(k); }
+    else { sessionStorage.setItem(k, v); localStorage.removeItem(k); }
+  }),
+  removeItem: k => safe(() => { localStorage.removeItem(k); sessionStorage.removeItem(k); })
+};
 
 /* =================================================================== Speicher */
 const Store = {
@@ -598,10 +668,10 @@ function render() {
 
   // ---- Hero
   if (pool) {
-    $('heroLbl').textContent = 'Übrig pro Monat (zum Sparen)';
+    $('heroLbl').textContent = 'Übrig pro Monat';
     $('heroBig').textContent = fmt(r.left);
     $('heroBig').style.color = r.left < 0 ? '#fb7185' : '';
-    $('heroSub').textContent = r.income ? `${(r.total / r.income * 100).toFixed(1).replace('.', ',')} % des Einkommens sind verplant` : 'Gehälter in den Einstellungen eintragen';
+    $('heroSub').textContent = r.income ? `${(r.total / r.income * 100).toFixed(1).replace('.', ',')} % des Einkommens verplant · ${fmt(r.left * 12)} im Jahr` : 'Gehälter in den Einstellungen eintragen';
   } else {
     $('heroLbl').textContent = 'Gemeinsame Kosten pro Monat';
     $('heroBig').textContent = fmt(r.total);
@@ -615,18 +685,21 @@ function render() {
     + (r.left > 0 ? `<div style="width:${r.left / base * 100}%;background:#34d399"></div>` : '');
 
   // ---- Überweisungen
-  const avatar = (i) => `<div class="av" style="background:${i === 0 ? 'var(--a)' : 'var(--b)'}">${esc((names()[i] || '?')[0].toUpperCase())}</div>`;
+  const avatar = i => `<div class="av" style="background:${i === 0 ? 'var(--a)' : 'var(--b)'}">${esc((names()[i] || '?')[0].toUpperCase())}</div>`;
   if (pool) {
     $('flowTitle').textContent = 'Überweisungen aufs Gemeinschaftskonto';
+    $('flow').className = 'flow two';
     $('flow').innerHTML = [0, 1].map(i => {
       const t = i === 0 ? r.pool.tA : r.pool.tB, inc = i === 0 ? r.incA : r.incB, own = r.acct[i === 0 ? 'a' : 'b'];
-      return `<div class="flow-row">${avatar(i)}<div class="who"><b>${esc(names()[i])}</b><span class="num">Gehalt ${fmt(inc)} − eigene Abbuchungen ${fmt(own)}</span></div>
-        <div class="amt num ${t < 0 ? 'neg' : ''}">${fmt(t)}</div></div>`;
-    }).join('') + `<div class="small muted" style="padding:2px 4px">Aufs Gemeinschaftskonto kommen <b class="num" style="color:var(--text)">${fmt(r.pool.inJoint)}</b>, abgebucht werden ${fmt(r.acct.joint)} – bleiben <b class="num ${r.pool.jointRest < 0 ? 'neg' : 'pos'}">${fmt(r.pool.jointRest)}</b>.</div>`;
+      return `<div class="tile"><div class="h">${avatar(i)}${esc(names()[i])}</div>
+        <div class="amt num ${t < 0 ? 'neg' : ''}">${fmt(t)}</div><div class="s num">${fmt0(inc)} Gehalt − ${fmt0(own)} eigene</div></div>`;
+    }).join('');
+    $('flowNote').innerHTML = `<span>Gemeinschaftskonto: ${fmt0(r.pool.inJoint)} rein, ${fmt0(r.acct.joint)} raus</span><b class="${r.pool.jointRest < 0 ? 'neg' : 'pos'}">${r.pool.jointRest >= 0 ? '+' : ''}${fmt(r.pool.jointRest)}</b>`;
   } else {
     $('flowTitle').textContent = 'Ausgleich';
+    $('flow').className = 'flow';
     let rows = '';
-    if (r.acct.joint > 0) rows += [0, 1].map(i => `<div class="flow-row">${avatar(i)}<div class="who"><b>${esc(names()[i])}</b><span>aufs Gemeinschaftskonto</span></div><div class="amt num">${fmt(i ? r.jointB : r.jointA)}</div></div>`).join('');
+    if (r.acct.joint > 0) rows += `<div class="flow two">` + [0, 1].map(i => `<div class="tile"><div class="h">${avatar(i)}${esc(names()[i])}</div><div class="amt num">${fmt(i ? r.jointB : r.jointA)}</div><div class="s">aufs Gemeinschaftskonto</div></div>`).join('') + `</div>`;
     const bal = r.balanceA;
     if (r.acct.a + r.acct.b > 0) {
       const txt = Math.abs(bal) < 0.005 ? 'Ausgeglichen – niemand muss etwas überweisen'
@@ -634,13 +707,15 @@ function render() {
       rows += `<div class="flow-row"><div class="av" style="background:var(--joint)">⇄</div><div class="who"><b>${txt}</b><span>für privat bezahlte, geteilte Posten</span></div><div class="amt num">${Math.abs(bal) < 0.005 ? '' : fmt(Math.abs(bal))}</div></div>`;
     }
     $('flow').innerHTML = rows || '<div class="empty">Noch keine Ausgaben</div>';
+    $('flowNote').innerHTML = '';
   }
 
   // ---- Konten
+  const shortName = k => k === 'joint' ? 'Gemeinsam' : names()[k === 'a' ? 0 : 1];
   $('accounts').innerHTML = ['joint', 'a', 'b'].map(k => `<button class="acct" data-acct="${k}">
-      <span class="t"><i style="background:${acctColor(k)}"></i>${esc(acctName(k))}</span>
+      <span class="t"><i style="width:7px;height:7px;border-radius:50%;background:${acctColor(k)}"></i>${esc(shortName(k))}</span>
       <span class="v num">${fmt(r.acct[k])}</span>
-      <span class="s">${r.count[k]} Abbuchungen / Monat</span></button>`).join('');
+      <span class="s">${r.count[k]} Posten</span></button>`).join('');
 
   // ---- Donut
   const catNames = Object.keys(r.cats).sort((x, y) => r.cats[y] - r.cats[x]);
@@ -654,8 +729,10 @@ function render() {
     }).join('') : '') +
     `<text x="60" y="57" text-anchor="middle" font-size="9" fill="var(--muted)">pro Monat</text>
      <text x="60" y="71" text-anchor="middle" font-size="13" font-weight="700" fill="var(--text)">${fmt0(r.total)}</text>`;
-  $('legend').innerHTML = catNames.length ? catNames.map(c => `<button data-cat="${esc(c)}"><i style="background:${color(c)}"></i>
-      <span>${esc(c)}<span class="p">${(r.cats[c] / r.total * 100).toFixed(0)} %</span></span><b class="num">${fmt(r.cats[c])}</b></button>`).join('')
+  const TOP = 5;
+  $('legend').innerHTML = catNames.length ? catNames.slice(0, TOP).map(c => `<button data-cat="${esc(c)}"><i style="background:${color(c)}"></i>
+      <span>${esc(c)}<span class="p">${(r.cats[c] / r.total * 100).toFixed(0)} %</span></span><b class="num">${fmt0(r.cats[c])}</b></button>`).join('')
+      + (catNames.length > TOP ? `<button class="more" data-allcats="1">+ ${catNames.length - TOP} weitere Kategorien</button>` : '')
     : '<div class="muted small">Noch keine Ausgaben</div>';
 
   renderItems(r, color);
@@ -672,27 +749,30 @@ function renderItems(r, color) {
   const items = state.items.filter(it => (acctFilter === 'all' || it.payer === acctFilter)
     && (!q || (it.name + ' ' + (it.category || '')).toLowerCase().includes(q)));
   const sum = items.reduce((s, it) => s + monthly(it), 0);
-  $('itemsCount').textContent = `${items.length} ${items.length === 1 ? 'Posten' : 'Posten'} · pro Monat`;
+  $('itemsCount').textContent = `${items.length} Posten / Monat`;
   $('itemsSum').textContent = fmt(sum);
   const groups = {};
   items.forEach(it => (groups[it.category || 'Sonstiges'] ||= []).push(it));
   const order = Object.keys(groups).sort((x, y) => groups[y].reduce((s, i) => s + monthly(i), 0) - groups[x].reduce((s, i) => s + monthly(i), 0));
+  const expandAll = !!q;
   $('groups').innerHTML = order.length ? order.map(c => {
     const list = groups[c].sort((x, y) => monthly(y) - monthly(x));
-    const col = color(c) || '#64748b';
-    return `<div class="group"><div class="group-h"><span>${esc(c)}</span><span class="num">${fmt(list.reduce((s, i) => s + monthly(i), 0))}</span></div>` +
-      list.map(it => {
+    const col = color(c) || '#64748b', open = expandAll || openCats.has(c);
+    return `<div class="group ${open ? 'open' : ''}"><button class="group-h" data-cat-toggle="${esc(c)}"><i style="background:${col}"></i>
+        <span class="gn">${esc(c)}<span class="gc">${list.length}</span></span><span class="gs num">${fmt(list.reduce((s, i) => s + monthly(i), 0))}</span><span class="chev">▶</span></button>` +
+      (open ? list.map(it => {
         const ac = acctColor(it.payer), sa = shareA(it.split);
+        const who = it.payer === 'joint' ? 'Gemeinsam' : it.payer === 'a' ? nA : nB;
         const split = state.splitMode === 'pool' ? '' :
           ` · ${it.split === 'a' ? 'nur ' + esc(nA) : it.split === 'b' ? 'nur ' + esc(nB) : Math.round(sa * 100) + '/' + Math.round((1 - sa) * 100)}`;
+        const meta = [it.interval != 1 ? fmt(it.amount) + ' ' + INTERVALS[it.interval] : '', esc(who) + split].filter(Boolean).join(' · ');
         return `<button class="row" data-id="${esc(it.id)}">
-          <span class="ic" style="background:color-mix(in srgb, ${col} 16%, transparent);color:${col}">${esc(initials(it.name))}</span>
-          <span style="min-width:0"><span class="n" style="display:block">${esc(it.name)}</span>
-            <span class="m"><span class="chip" style="background:color-mix(in srgb, ${ac} 14%, transparent);color:${ac}">${esc(it.payer === 'joint' ? 'Gemeinsam' : it.payer === 'a' ? nA : nB)}</span>${split}</span></span>
-          <span class="r"><b class="num">${fmt(monthly(it))}</b>${it.interval != 1 ? `<span class="num">${fmt(it.amount)} ${INTERVALS[it.interval]}</span>` : ''}</span>
+          <span style="min-width:0"><span class="n"><i class="pd" style="background:${ac}"></i>${esc(it.name)}</span><span class="m num">${meta}</span></span>
+          <span class="r"><b class="num">${fmt(monthly(it))}</b></span>
         </button>`;
-      }).join('') + '</div>';
+      }).join('') : '') + '</div>';
   }).join('') : `<div class="group"><div class="empty">${q ? 'Nichts gefunden' : 'Noch keine Ausgaben – tippe auf +'}</div></div>`;
+  $('expandAll').textContent = order.length && order.every(c => openCats.has(c)) ? 'Alle zuklappen' : 'Alle aufklappen';
 
   $('cats').innerHTML = [...new Set(['Wohnen', 'Nebenkosten', 'Mobilität', 'Lebensmittel', 'Handy & Abos', 'Raten & Kredite', 'Versicherung & Vorsorge', 'Gebühren', 'Puffer', ...Object.keys(r.cats)])]
     .map(c => `<option value="${esc(c)}">`).join('');
@@ -703,7 +783,7 @@ function renderSavings(r) {
   setVal('balance', s.balance ?? '');
   $('balanceAsOf').textContent = s.asOf ? `Stand vom ${new Date(s.asOf).toLocaleDateString('de-DE')} · zum Ändern einfach antippen` : 'Aktuellen Stand eintragen';
   $('saveMonthly').innerHTML = `<span class="${monthlySave < 0 ? 'neg' : 'pos'}">${monthlySave >= 0 ? '+' : ''}${fmt(monthlySave)}</span>`;
-  $('save12').textContent = fmt((+s.balance || 0) + monthlySave * 12);
+  $('save12').textContent = fmt(monthlySave * 12);
 
   $('goals').innerHTML = s.goals.length ? s.goals.map(g => {
     const pct = Math.min(100, (+s.balance || 0) / g.target * 100), rest = g.target - (+s.balance || 0);
@@ -720,6 +800,7 @@ function renderSavings(r) {
     rows += `<tr><td>${d.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</td><td>${fmt((+s.balance || 0) + monthlySave * i)}</td></tr>`;
   }
   $('proj').innerHTML = rows;
+  $('ptiles').innerHTML = [3, 6, 12].map(n => `<div><span>in ${n} Monaten</span><b>${fmt0((+s.balance || 0) + monthlySave * n)}</b></div>`).join('');
 }
 
 function renderSettings() {
@@ -747,11 +828,25 @@ function go(v) {
   window.scrollTo({ top: 0 });
 }
 document.querySelector('nav.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(b.dataset.view); });
-$('accounts').addEventListener('click', e => { const b = e.target.closest('[data-acct]'); if (b) { acctFilter = b.dataset.acct; query = ''; $('q').value = ''; render(); go('items'); } });
-$('legend').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { acctFilter = 'all'; query = b.dataset.cat; $('q').value = query; render(); go('items'); } });
+$('accounts').addEventListener('click', e => { const b = e.target.closest('[data-acct]'); if (b) { acctFilter = b.dataset.acct; query = ''; $('q').value = ''; openCats = new Set(state.items.filter(i => i.payer === acctFilter).map(i => i.category || 'Sonstiges')); render(); go('items'); } });
+$('legend').addEventListener('click', e => {
+  const b = e.target.closest('[data-cat],[data-allcats]'); if (!b) return;
+  acctFilter = 'all'; query = ''; $('q').value = '';
+  openCats = new Set(b.dataset.cat ? [b.dataset.cat] : []);
+  render(); go('items');
+});
 $('acctFilter').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { acctFilter = b.dataset.f; render(); } });
 $('q').addEventListener('input', e => { query = e.target.value; render(); });
-$('groups').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) openItem(b.dataset.id); });
+$('groups').addEventListener('click', e => {
+  const t = e.target.closest('[data-cat-toggle]');
+  if (t) { const c = t.dataset.catToggle; openCats.has(c) ? openCats.delete(c) : openCats.add(c); render(); return; }
+  const b = e.target.closest('[data-id]'); if (b) openItem(b.dataset.id);
+});
+$('expandAll').addEventListener('click', e => {
+  e.preventDefault();
+  const all = [...new Set(state.items.filter(i => acctFilter === 'all' || i.payer === acctFilter).map(i => i.category || 'Sonstiges'))];
+  openCats = all.every(c => openCats.has(c)) ? new Set() : new Set(all); render();
+});
 $('goals').addEventListener('click', e => { const b = e.target.closest('[data-goal]'); if (b) openGoal(b.dataset.goal); });
 
 /* =================================================================== Einstellungen */
@@ -850,12 +945,19 @@ async function startApp() {
     $('lErr').textContent = 'Kein Zugriff auf die Daten. Ist deine E-Mail freigeschaltet? (' + (e.message || e) + ')';
     return;
   }
-  if (CLOUD) { const { data } = await sb.auth.getUser(); $('whoami').innerHTML = `Angemeldet als <b>${esc(data.user?.email || '')}</b>`; }
+  if (CLOUD) {
+    const { data } = await sb.auth.getUser();
+    $('whoami').innerHTML = `Angemeldet als <b>${esc(data.user?.email || '')}</b>`;
+    $('rememberInfo').textContent = remembering()
+      ? `Angemeldet bleiben bis ${new Date(rememberUntil()).toLocaleDateString('de-DE')}.`
+      : 'Du wirst abgemeldet, sobald du den Browser schließt.';
+  }
   render(); show('app'); go(view); Store.subscribe();
 }
 
 $('loginForm').addEventListener('submit', async e => {
   e.preventDefault(); $('lErr').textContent = ''; $('lBtn').disabled = true;
+  setRemember($('lRemember').checked);
   const { error } = await sb.auth.signInWithPassword({ email: $('lEmail').value.trim(), password: $('lPass').value });
   $('lBtn').disabled = false;
   if (error) { $('lErr').textContent = error.message === 'Invalid login credentials' ? 'E-Mail oder Passwort falsch.' : error.message; return; }
@@ -875,12 +977,13 @@ $('setpwForm').addEventListener('submit', async e => {
   const { error } = await sb.auth.updateUser({ password: $('pw1').value });
   $('pwBtn').disabled = false;
   if (error) { $('pwErr').textContent = error.message; return; }
+  setRemember(true);
   $('pw1').value = $('pw2').value = ''; startApp();
 });
 async function logout() {
   if (!CLOUD) return;
   if (channel) { sb.removeChannel(channel); channel = null; }
-  await sb.auth.signOut(); state = { ...defaultSettings(), items: [] }; show('login');
+  await sb.auth.signOut(); setRemember(false); state = { ...defaultSettings(), items: [] }; show('login');
 }
 document.addEventListener('visibilitychange', () => {
   if (CLOUD && document.visibilityState === 'visible' && !$('app').hidden && !dlg.open && !goalDlg.open)
@@ -896,8 +999,10 @@ document.addEventListener('visibilitychange', () => {
   if (!window.supabase) { show('login'); $('lErr').textContent = 'Supabase konnte nicht geladen werden (keine Internetverbindung?).'; return; }
   const hash = new URLSearchParams(location.hash.slice(1));
   const linkType = hash.get('type'), linkError = hash.get('error_description');
+  // abgelaufene 30-Tage-Anmeldung entfernen
+  if (!remembering()) safe(() => Object.keys(localStorage).filter(k => k.startsWith('sb-')).forEach(k => localStorage.removeItem(k)));
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY,
-    { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } });
+    { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit', storage: authStorage } });
   $('dataInfo').textContent = 'Eure Daten liegen in Supabase und werden zwischen euren Geräten live synchronisiert. Export = zusätzliches Backup.';
   const { data: { session } } = await sb.auth.getSession();
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);

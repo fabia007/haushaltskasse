@@ -269,6 +269,7 @@
   .bmain .track { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
   .bmain .track div { height: 100%; border-radius: 3px; background: var(--text); opacity: .8; }
   .bmain .track.over div { background: var(--neg); opacity: 1; }
+  .bmain .track.pot div { background: var(--pos); opacity: .85; }
   .iconbtn { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); display: grid; place-items: center; color: var(--muted); }
   .iconbtn:hover { background: var(--hover); color: var(--text); }
   .iconbtn.sm { width: 28px; height: 28px; border: 0; border-radius: 8px; }
@@ -395,6 +396,11 @@
       </div>
 
       <div class="col">
+        <div class="card" id="potCard" hidden>
+          <div class="card-h"><h2>Rücklagen</h2><span class="aside num" id="potAside"></span></div>
+          <div id="pots"></div>
+        </div>
+
         <div class="card" id="rareCard" hidden>
           <div class="card-h"><h2>Seltene Zahlungen</h2><span class="aside num" id="rareAside"></span></div>
           <div id="rare"></div>
@@ -582,7 +588,12 @@
       <div class="field" id="fDay2Wrap"><label for="fDay2">bis Tag</label><input class="input num" id="fDay2" type="number" inputmode="numeric" min="1" max="31" step="1" placeholder="z. B. 3"></div>
     </div>
     <p class="tiny muted" id="fDayHint" style="margin:-8px 0 14px">Fällt der Tag aufs Wochenende oder einen Feiertag, bucht die Bank oft erst später ab. Dann lieber einen Zeitraum angeben, z. B. 1. bis 3.</p>
-    <label class="chk field"><input type="checkbox" id="fBudget"><span>Als Budget führen<br><span class="tiny muted">Für Einkauf, Sprit und Ähnliches: Ihr tragt ein, was ihr ausgebt, und seht, wie viel noch übrig ist.</span></span></label>
+    <label class="chk field"><input type="checkbox" id="fPot"><span>Als Rücklage führen<br><span class="tiny muted">Für Heizöl, Autoreparaturen und Ähnliches: Jeden Monat kommt der Betrag dazu, Käufe tragt ihr ein. Was übrig bleibt, wird angespart. Das Geld liegt auf dem Konto, zählt aber nicht zum Ersparten.</span></span></label>
+    <div class="grid2" id="fPotWrap">
+      <div class="field"><label for="fPotNow">Stand heute (€)</label><input class="input num" id="fPotNow" type="number" inputmode="decimal" step="0.01" placeholder="0"></div>
+      <div class="field"><label for="fPotGoal">Ziel (€, optional)</label><input class="input num" id="fPotGoal" type="number" inputmode="decimal" step="0.01" min="0" placeholder="z. B. 2500"></div>
+    </div>
+    <label class="chk field" id="fBudgetWrap"><input type="checkbox" id="fBudget"><span>Als Budget führen<br><span class="tiny muted">Für Einkauf, Sprit und Ähnliches: Ihr tragt ein, was ihr ausgebt, und seht, wie viel noch übrig ist.</span></span></label>
     <div class="field" id="fSplitWrap"><label for="fSplit">Wer trägt die Kosten?</label>
       <select class="input" id="fSplit">
         <option value="default">Wie eingestellt aufteilen</option><option value="a">nur A</option><option value="b">nur B</option>
@@ -759,9 +770,9 @@ const Store = {
   saveLocal() { try { localStorage.setItem(LOCAL_KEY, JSON.stringify(state)); } catch (e) { console.warn(e); } },
   toRow: it => ({ id: it.id, name: it.name, amount: +it.amount || 0, months: +it.interval || 1, category: it.category || null,
     payer: it.payer, split: it.split || 'default', ends: it.ends || null, starts: it.starts || null, due: it.due || null, day: it.day || null,
-    budget: !!it.budget, reserve: !!it.reserve, updated_at: new Date().toISOString() }),
+    budget: !!it.budget, reserve: !!it.reserve, pot: it.pot || null, updated_at: new Date().toISOString() }),
   fromRow: r => ({ id: r.id, name: r.name, amount: +r.amount, interval: +r.months, category: r.category || '', payer: r.payer, split: r.split,
-    ends: r.ends || null, starts: r.starts || null, due: r.due || null, day: r.day || null, budget: !!r.budget, reserve: !!r.reserve }),
+    ends: r.ends || null, starts: r.starts || null, due: r.due || null, day: r.day || null, budget: !!r.budget, reserve: !!r.reserve, pot: r.pot || null }),
   expFromRow: r => ({ id: r.id, item_id: r.item_id, amount: +r.amount, spent_on: r.spent_on, note: r.note || '', created_by: r.created_by || null }),
   settingsOf: s => ({ people: s.people, splitMode: s.splitMode, customPct: s.customPct, savingsAcct: s.savingsAcct, restMode: s.restMode,
     savings: s.savings, transfers: s.transfers, closings: s.closings }),
@@ -967,6 +978,19 @@ function monthGain(k, offs = offsIn(k)) {
   return toSavings() ? totals(k).left - sumOffs(offs) : -sumOffs(offs.filter(o => effAcct(o) === 'save'));
 }
 
+/* Rücklagen: Stand = Stand beim Eintragen + Monatsbetrag für jeden Monat danach − Käufe seitdem.
+   pot = { start, at: 'JJJJ-MM-TT', goal } */
+const potExp = it => state.expenses.filter(e => e.item_id === it.id && String(e.spent_on) >= it.pot.at);
+function potBalance(it, k = ym()) {   // Stand am Ende von Monat k (für den laufenden Monat: heute)
+  if (!it.pot) return 0;
+  const last = it.ends && it.ends < k ? it.ends : k;
+  const months = Math.max(0, monthsBetween(it.pot.at.slice(0, 7), last));
+  const spent = potExp(it).filter(e => String(e.spent_on).slice(0, 7) <= k).reduce((a, e) => a + (+e.amount || 0), 0);
+  return (+it.pot.start || 0) + monthly(it) * months - spent;
+}
+const potItems = () => state.items.filter(it => it.pot && (!it.starts || it.starts <= ym()));
+const potsTotal = (k = ym()) => potItems().reduce((a, it) => a + potBalance(it, k), 0);
+
 /* Budgets: was ist in einem Monat schon ausgegeben? */
 const spentIn = (itemId, k) => state.expenses.filter(e => e.item_id === itemId && String(e.spent_on).slice(0, 7) === k).reduce((a, e) => a + (+e.amount || 0), 0);
 function budgetDiff(k) {   // positiv = weniger ausgegeben als eingeplant
@@ -1044,6 +1068,23 @@ function render() {
   }).join('');
   $('budgetAside').innerHTML = budgets.length ? (bPlan - bSpent >= 0 ? `noch ${fmt(bPlan - bSpent)}` : `<span class="neg">${fmt(bSpent - bPlan)} drüber</span>`) : '';
 
+  // ---- Rücklagen
+  const pots = potItems();
+  $('potCard').hidden = !pots.length;
+  $('potAside').textContent = pots.length > 1 ? `zusammen ${fmt(potsTotal())}` : pots.length ? `+${fmt(monthly(pots[0]))} / Monat` : '';
+  $('pots').innerHTML = pots.map(it => {
+    const bal = potBalance(it), goal = +it.pot.goal || 0;
+    const left = goal ? Math.ceil(Math.max(0, goal - bal) / (monthly(it) || 1)) : 0;
+    const why = bal < 0 ? `<span class="neg">${fmt(-bal)} im Minus</span> · +${fmt(monthly(it))} / Monat`
+      : goal ? (bal >= goal ? `<span class="pos">Ziel erreicht</span> · +${fmt(monthly(it))} / Monat` : `noch ${fmt(goal - bal)} bis zum Ziel${monthly(it) > 0 ? ` · ca. ${left} ${left === 1 ? 'Monat' : 'Monate'}` : ''}`)
+      : `+${fmt(monthly(it))} / Monat`;
+    return `<div class="brow"><button class="bmain" data-budget="${esc(it.id)}">
+        <span class="top"><b>${esc(it.name)}</b><span class="num ${bal < 0 ? 'neg' : ''}">${fmt(bal)}${goal ? ` <span class="muted">von ${fmt0(goal)}</span>` : ''}</span></span>
+        ${goal ? `<span class="track pot"><div style="width:${Math.max(0, Math.min(100, bal / goal * 100))}%"></div></span>` : ''}
+        <span class="why num">${why}</span>
+      </button><button class="iconbtn" data-add-exp="${esc(it.id)}" aria-label="Kauf eintragen"><svg width="16" height="16"><use href="#i-plus"/></svg></button></div>`;
+  }).join('');
+
   // ---- Seltene Zahlungen
   const rare = activeItems().filter(it => (+it.interval || 1) > 1)
     .map(it => ({ it, r: rareInfo(it) })).sort((x, y) => (x.r?.next || '9999').localeCompare(y.r?.next || '9999'));
@@ -1099,6 +1140,7 @@ function itemRow(it, extraMeta = '') {
       : `${fmt(it.amount)} ${INTERVALS[it.interval]}${r ? ', nächste im ' + ymLabel(r.next) : ''}${it.reserve ? ', monatlich zurückgelegt' : ''}`);
   }
   if (it.budget) { const s = spentIn(it.id, cur); parts.push(`Budget, ${fmt(s)} ausgegeben`); }
+  if (it.pot) parts.push(`Rücklage, Stand ${fmt(potBalance(it))}`);
   if (it.day) parts.push(dayText(it.day));
   if (it.ends && it.ends >= cur && isActive(it)) parts.push(`bis ${ymLabel(it.ends)} (${ratesTxt(ratesLeft(it))})`);
   if (extraMeta) parts.push(extraMeta);
@@ -1170,7 +1212,8 @@ function renderSavings(t) {
   for (let i = 1; i <= 120; i++) cum.push(cum[i - 1] + monthGain(addMonths(startK, i), offsFor(i)));
   const year = cum[12] - bal;
   setVal('balance', s.balance ?? ''); fitBalance();
-  $('balanceAsOf').textContent = s.asOf ? `Stand vom ${new Date(s.asOf).toLocaleDateString('de-DE')}` : 'Aktuellen Stand eintragen';
+  $('balanceAsOf').textContent = (s.asOf ? `Stand vom ${new Date(s.asOf).toLocaleDateString('de-DE')}` : 'Aktuellen Stand eintragen')
+    + (potItems().length ? ` · ohne Rücklagen (${fmt(potsTotal())})` : '');
   $('ptiles').innerHTML = `<div><span>pro Monat</span><b class="${monthlySave < 0 ? 'neg' : 'pos'}">${signed(monthlySave)}</b></div>
     <div><span>nächste 12 Monate</span><b class="${year < 0 ? 'neg' : ''}">${signed(year)}</b></div>`
     + [3, 6, 12].map(n => `<div><span>in ${n} Monaten</span><b>${fmt0(cum[n])}</b></div>`).join('');
@@ -1190,11 +1233,11 @@ function renderSavings(t) {
   const ck = Object.keys(state.closings).sort().reverse().slice(0, 12);
   $('closings').innerHTML = ck.length ? ck.map(k => {
     const c = state.closings[k], p = state.closings[addMonths(k, -1)];
-    const tot = x => (+x.joint || 0) + (state.savingsAcct === 'save' ? (+x.save || 0) : 0);
+    const tot = x => (+x.joint || 0) + (state.savingsAcct === 'save' ? (+x.save || 0) : 0) - (+x.pots || 0);
     const delta = p ? tot(c) - tot(p) : null, dev = delta === null ? null : delta - (+c.planned || 0);
     const bd = +c.budgetDiff || 0;
     return `<button class="xrow" data-close="${k}" style="width:100%;text-align:left">
-      <div><div class="who">${ymLabel(k, true)}</div><div class="why num">Stand ${fmt(tot(c))} · geplant ${signed(+c.planned || 0)}${Math.abs(bd) >= 0.01 ? ` · Budgets ${signed(bd)}` : ''}</div></div>
+      <div><div class="who">${ymLabel(k, true)}</div><div class="why num">Stand ${fmt(tot(c))}${+c.pots ? ' ohne Rücklagen' : ''} · geplant ${signed(+c.planned || 0)}${Math.abs(bd) >= 0.01 ? ` · Budgets ${signed(bd)}` : ''}</div></div>
       <div>${delta === null ? '<div class="keep">erster Abschluss</div>' : `<div class="amt sm num ${delta < 0 ? 'neg' : ''}">${signed(delta)}</div>
         <div class="keep num">${Math.abs(dev) < 0.5 ? 'nach Plan' : `<span class="${dev < 0 ? 'neg' : 'pos'}">${signed(dev)}</span> zum Plan`}</div>`}</div></button>`;
   }).join('') : '<div class="muted small">Noch kein Monat abgeschlossen. Tragt am Monatsende den Kontostand ein, dann seht ihr hier, ob ihr nach Plan liegt.</div>';
@@ -1341,6 +1384,10 @@ $('flow').addEventListener('click', e => {
   Object.keys(state.transfers).filter(m => m < addMonths(cur, -12)).forEach(m => delete state.transfers[m]);
   Store.saveSettings(); render();
 });
+$('pots').addEventListener('click', e => {
+  const a = e.target.closest('[data-add-exp]'); if (a) return openBudget(a.dataset.addExp);
+  const b = e.target.closest('[data-budget]'); if (b) openBudget(b.dataset.budget);
+});
 $('budgets').addEventListener('click', e => {
   const a = e.target.closest('[data-add-exp]'); if (a) return openBudget(a.dataset.addExp);
   const b = e.target.closest('[data-budget]'); if (b) openBudget(b.dataset.budget);
@@ -1381,7 +1428,14 @@ function renderPayerSeg() {
 }
 $('fPayerSeg').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) { fPayer = b.dataset.p; renderPayerSeg(); } });
 $('fInterval').addEventListener('change', () => { $('fDueWrap').hidden = $('fInterval').value === '1'; renderResSeg(); });
-let fReserve = false;
+let fReserve = false, fPotNowOrig = '';
+function syncPot() {
+  const on = $('fPot').checked;
+  $('fPotWrap').hidden = !on; $('fBudgetWrap').hidden = on;
+  if (on) { $('fBudget').checked = false; $('fInterval').value = '1'; $('fDueWrap').hidden = true; }
+  $('fInterval').disabled = on;
+}
+$('fPot').addEventListener('change', () => { syncPot(); if ($('fPot').checked) $('fPotNow').focus(); });
 function renderResSeg() {
   $('fResSeg').innerHTML = [[false, 'Im Zahlungsmonat'], [true, 'Monatlich zurücklegen']]
     .map(([k, l]) => `<button type="button" data-res="${k}" class="${fReserve === k ? 'on' : ''}">${l}</button>`).join('');
@@ -1409,6 +1463,10 @@ function openItem(id) {
   $('fName').value = it.name; $('fAmount').value = it.amount; $('fInterval').value = it.interval;
   $('fCat').value = it.category; $('fEnds').value = it.ends || ''; $('fStarts').value = it.starts || ''; $('fDue').value = it.due || '';
   $('fBudget').checked = !!it.budget;
+  $('fPot').checked = !!it.pot;
+  fPotNowOrig = it.pot ? potBalance(it).toFixed(2) : '';
+  $('fPotNow').value = fPotNowOrig; $('fPotGoal').value = it.pot?.goal || '';
+  syncPot();
   const [d1, d2] = dayParts(it.day);
   fDayMode = d2 ? 'range' : d1 ? 'day' : 'month';
   $('fDay1').value = d1 || ''; $('fDay2').value = d2 || ''; renderDayMode();
@@ -1435,7 +1493,13 @@ $('itemForm').addEventListener('submit', e => {
   }
   const data = { name: $('fName').value.trim(), amount: parseFloat($('fAmount').value) || 0, interval,
     category: $('fCat').value.trim(), payer: fPayer, split: fPayer === 'joint' ? $('fSplit').value : 'default',
-    ends, starts, day, due: interval > 1 ? validYm($('fDue').value) : null, reserve: interval > 1 && fReserve, budget: $('fBudget').checked };
+    ends, starts, day, due: interval > 1 ? validYm($('fDue').value) : null, reserve: interval > 1 && fReserve, budget: $('fBudget').checked, pot: null };
+  if ($('fPot').checked) {
+    const old = editingId && state.items.find(x => x.id === editingId)?.pot, goal = parseFloat($('fPotGoal').value) || null;
+    data.interval = 1; data.due = null; data.reserve = false; data.budget = false;
+    data.pot = old && $('fPotNow').value === fPotNowOrig ? { ...old, goal }
+      : { start: Math.round((parseFloat($('fPotNow').value) || 0) * 100) / 100, at: todayIso(), goal };
+  }
   let it = editingId && state.items.find(x => x.id === editingId);
   if (it) Object.assign(it, data); else { it = { id: uid(), ...data }; state.items.push(it); }
   render(); Store.saveItem(it);
@@ -1456,6 +1520,8 @@ function openBudget(id) {
 }
 function renderBudgetDlg() {
   const it = state.items.find(x => x.id === budgetItemId); if (!it) return;
+  if (it.pot) return renderPotDlg(it);
+  $('eNote').placeholder = 'z. B. Rewe, Aldi';
   const cur = ym(), plan = monthly(it), spent = spentIn(it.id, cur), rest = plan - spent;
   $('eTitle').textContent = `${it.name} · ${monthName(cur)}`;
   $('eSummary').innerHTML = `${fmt(spent)} von ${fmt(plan)} ausgegeben · ${rest >= 0 ? `noch ${fmt(rest)}` : `<span class="neg">${fmt(-rest)} drüber</span>`}`;
@@ -1469,6 +1535,19 @@ function renderBudgetDlg() {
     return head + `<div class="erow"><span>${d}${e.note ? ' · ' + esc(e.note) : ''}${e.created_by ? `<span class="tiny muted"> · ${esc(personName(e.created_by) || e.created_by)}</span>` : ''}</span>
       <b class="num">${fmt(e.amount)}</b><button type="button" class="iconbtn sm" data-del-exp="${esc(e.id)}" aria-label="Eintrag löschen"><svg width="14" height="14"><use href="#i-x"/></svg></button></div>`;
   }).join('') : '<div class="tiny muted">Noch nichts eingetragen.</div>';
+}
+function renderPotDlg(it) {
+  const bal = potBalance(it), goal = +it.pot.goal || 0;
+  $('eTitle').textContent = `${it.name} · Rücklage`;
+  $('eNote').placeholder = 'z. B. 2.000 l Heizöl';
+  $('eSummary').innerHTML = `Stand ${bal < 0 ? `<span class="neg">${fmt(bal)}</span>` : fmt(bal)}${goal ? ` von ${fmt(goal)}` : ''} · jeden Monat +${fmt(monthly(it))}`;
+  const list = potExp(it).sort((a, b) => String(b.spent_on).localeCompare(String(a.spent_on)) || String(b.id).localeCompare(String(a.id))).slice(0, 30);
+  $('eList').innerHTML = (list.length ? `<div class="subhead"><span>Käufe</span><span class="num">${fmt(list.reduce((a, e) => a + (+e.amount || 0), 0))}</span></div>` + list.map(e => {
+    const d = new Date(e.spent_on + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' });
+    return `<div class="erow"><span>${d}${e.note ? ' · ' + esc(e.note) : ''}${e.created_by ? `<span class="tiny muted"> · ${esc(personName(e.created_by) || e.created_by)}</span>` : ''}</span>
+      <b class="num">${fmt(e.amount)}</b><button type="button" class="iconbtn sm" data-del-exp="${esc(e.id)}" aria-label="Eintrag löschen"><svg width="14" height="14"><use href="#i-x"/></svg></button></div>`;
+  }).join('') : '<div class="tiny muted">Noch keine Käufe eingetragen.</div>')
+    + `<p class="tiny muted" style="margin:12px 0 0">Stand seit ${new Date(it.pot.at + 'T12:00').toLocaleDateString('de-DE')}: ${fmt(+it.pot.start || 0)}. Korrigieren könnt ihr ihn unter „Ausgaben“ bei ${esc(it.name)}.</p>`;
 }
 $('expForm').addEventListener('submit', e => {
   e.preventDefault();
@@ -1509,16 +1588,18 @@ function renderCloseInfo() {
   $('cInfo').textContent = `Geplant für ${ymLabel(k, true)}: ${signed(plan)} ${state.savingsAcct === 'joint' ? 'auf dem Gemeinschaftskonto' : 'auf dem Sparkonto'}.`
     + (Math.abs(bd) >= 0.01 ? ` Budgets: ${bd >= 0 ? fmt(bd) + ' weniger' : fmt(-bd) + ' mehr'} ausgegeben als eingeplant.` : '')
     + (p ? ` Vormonat: ${fmt((+p.joint || 0) + (state.savingsAcct === 'save' ? (+p.save || 0) : 0))}.` : '')
-    + (state.savingsAcct === 'joint' ? ' Der Stand wird auch als Erspartes übernommen.' : '');
+    + (potItems().length ? ` Davon Rücklagen: ${fmt(potsTotal(k))}, sie werden abgezogen.` : '')
+    + (state.savingsAcct === 'joint' ? ` Der Stand${potItems().length ? ' ohne Rücklagen' : ''} wird auch als Erspartes übernommen.` : '');
 }
 $('cMonth').addEventListener('input', renderCloseInfo);
 $('closeForm').addEventListener('submit', e => {
   const k = validYm($('cMonth').value); if (!k) { e.preventDefault(); return; }
   const joint = parseFloat($('cJoint').value) || 0, save = state.savingsAcct === 'save' ? (parseFloat($('cSave').value) || 0) : null;
-  state.closings[k] = { joint, save, planned: Math.round(monthGain(k) * 100) / 100, budgetDiff: Math.round(budgetDiff(k) * 100) / 100, at: new Date().toISOString() };
+  const pots = Math.round(potsTotal(k) * 100) / 100;
+  state.closings[k] = { joint, save, pots, planned: Math.round(monthGain(k) * 100) / 100, budgetDiff: Math.round(budgetDiff(k) * 100) / 100, at: new Date().toISOString() };
   // Erspartes auf diesen Stand setzen, wenn der Abschluss aktueller ist als der bisherige Stand
   const asOfK = state.savings.asOf ? state.savings.asOf.slice(0, 7) : '0000-00';
-  if (k >= asOfK) { state.savings.balance = state.savingsAcct === 'joint' ? joint : save; state.savings.asOf = lastDay(k); }
+  if (k >= asOfK) { state.savings.balance = state.savingsAcct === 'joint' ? Math.round((joint - pots) * 100) / 100 : save; state.savings.asOf = lastDay(k); }
   Store.saveSettings(); render(); toast(`${ymLabel(k, true)} abgeschlossen`);
 });
 function deleteClose() {

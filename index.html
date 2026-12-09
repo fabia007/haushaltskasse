@@ -244,6 +244,27 @@
   dialog form { padding: 22px; }
   dialog h3 { margin: 0 0 18px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
   .dlg-actions { display: flex; gap: 8px; margin-top: 8px; }
+  dialog.wide { width: min(780px, 100vw); }
+  .btx { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .btx td { padding: 7px 6px 7px 0; border-top: 1px solid var(--line); vertical-align: middle; }
+  .btx td.amt { text-align: right; white-space: nowrap; font-weight: 500; }
+  .btx td.d { white-space: nowrap; color: var(--muted); }
+  .btx .who { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+  .btx .pz { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+  .btx select { font-size: 12.5px; padding: 5px 8px; min-height: 0; max-width: 190px; }
+  .btx tr.off td { opacity: .55; }
+  .btag { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .btag.ok { color: var(--pos); }
+  .bsum { display: grid; gap: 4px; font-size: 13px; margin: 4px 0 14px; }
+  @media (max-width: 600px) {
+    .btx, .btx tbody { display: block; }
+    .btx tr { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; column-gap: 8px; border-top: 1px solid var(--line); padding: 9px 0; }
+    .btx td { border: 0; padding: 0; }
+    .btx td.d { display: none; }
+    .btx td.tg { grid-column: 2 / -1; margin-top: 6px; }
+    .btx .who, .btx .pz { max-width: none; }
+    .btx select { max-width: none; width: 100%; }
+  }
   .dlg-actions .sp { flex: 1; }
 
   /* ---------- Login */
@@ -437,6 +458,7 @@
         <div class="balance-edit"><input id="balance" class="num" type="number" inputmode="decimal" step="0.01" aria-label="Stand Erspartes"><span>€</span></div>
         <div class="tiny muted" id="balanceAsOf"></div>
         <div class="stats num" id="ptiles"></div>
+        <button class="btn" style="margin-top:14px" onclick="openBankImport()">Umsätze aus dem Banking importieren</button>
       </div>
 
       <div class="col">
@@ -536,6 +558,7 @@
           <div class="btns">
             <button class="btn" onclick="exportData()">Export (JSON)</button>
             <button class="btn" onclick="$('importFile').click()">Import</button>
+            <button class="btn" onclick="openBankImport()">Umsätze (CSV) importieren</button>
             <button class="btn danger" onclick="resetAll()">Alles löschen</button>
             <input type="file" id="importFile" accept="application/json" hidden onchange="importData(this)">
           </div>
@@ -632,6 +655,21 @@
   </form>
 </dialog>
 
+<!-- Umsätze aus dem Banking -->
+<dialog id="bankDlg" class="wide">
+  <form method="dialog" id="bankForm">
+    <h3>Umsätze importieren</h3>
+    <p class="small muted" style="margin:-8px 0 14px">Im Sparkassen-Onlinebanking unter Umsätze → Export „CSV-CAMT“ wählen und die Datei hier öffnen. Die Datei wird nur auf diesem Gerät gelesen und nirgends hochgeladen. Gespeichert werden nur die Einkäufe, die ihr übernehmt.</p>
+    <div class="field"><input type="file" id="bankFile" accept=".csv,text/csv,text/plain" class="input"></div>
+    <div id="bankBody"></div>
+    <div class="dlg-actions">
+      <span class="sp"></span>
+      <button type="button" class="btn" onclick="bankDlg.close()">Abbrechen</button>
+      <button type="submit" class="btn primary" id="bankOk" disabled>Übernehmen</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- Monatsabschluss -->
 <dialog id="closeDlg">
   <form method="dialog" id="closeForm">
@@ -725,8 +763,8 @@ const MODES = [
 ];
 const $ = id => document.getElementById(id);
 const WIDE = matchMedia('(min-width: 900px)');
-const dlg = $('dlg'), goalDlg = $('goalDlg'), oneoffDlg = $('oneoffDlg'), expDlg = $('expDlg'), closeDlg = $('closeDlg'), incDlg = $('incDlg');
-const DIALOGS = [dlg, goalDlg, oneoffDlg, expDlg, closeDlg, incDlg];
+const dlg = $('dlg'), goalDlg = $('goalDlg'), oneoffDlg = $('oneoffDlg'), expDlg = $('expDlg'), closeDlg = $('closeDlg'), incDlg = $('incDlg'), bankDlg = $('bankDlg');
+const DIALOGS = [dlg, goalDlg, oneoffDlg, expDlg, closeDlg, incDlg, bankDlg];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const clone = o => JSON.parse(JSON.stringify(o));
 
@@ -781,7 +819,7 @@ const Store = {
     ends: r.ends || null, starts: r.starts || null, due: r.due || null, day: r.day || null, budget: !!r.budget, reserve: !!r.reserve, pot: r.pot || null }),
   expFromRow: r => ({ id: r.id, item_id: r.item_id, amount: +r.amount, spent_on: r.spent_on, note: r.note || '', created_by: r.created_by || null }),
   settingsOf: s => ({ people: s.people, splitMode: s.splitMode, customPct: s.customPct, savingsAcct: s.savingsAcct, restMode: s.restMode,
-    savings: s.savings, transfers: s.transfers, closings: s.closings }),
+    savings: s.savings, transfers: s.transfers, closings: s.closings, rules: s.rules, acctMap: s.acctMap }),
 
   async loadAll() {
     if (!CLOUD) { state = this.loadLocal(); return; }
@@ -883,6 +921,8 @@ function normalize(s) {
     savings: { ...d.savings, ...(s.savings || {}), goals: s.savings?.goals || [], oneoffs: s.savings?.oneoffs || [] },
     transfers: s.transfers && typeof s.transfers === 'object' ? s.transfers : {},
     closings: s.closings && typeof s.closings === 'object' ? s.closings : {},
+    rules: Array.isArray(s.rules) ? s.rules : [],
+    acctMap: s.acctMap && typeof s.acctMap === 'object' ? s.acctMap : {},
     items: s.items || [],
     expenses: s.expenses || []
   };
@@ -1655,6 +1695,189 @@ $('eList').addEventListener('click', e => {
   Store.removeExpense(id); render(); renderBudgetDlg();
 });
 function refreshOpenDialogs() { if (expDlg.open) renderBudgetDlg(); }
+
+/* =================================================================== Umsätze aus dem Banking (CSV)
+   Die Datei wird nur hier im Browser gelesen. Gespeichert werden nur übernommene Einkäufe, abgehakte Überweisungen,
+   Zuordnungsregeln (Händlername → Budget) und die letzten 4 Ziffern der IBAN, um das Konto wiederzuerkennen. */
+function csvRows(text) {
+  const head = text.split(/\r?\n/).find(l => l.trim()) || '', sep = (head.match(/;/g) || []).length >= (head.match(/,/g) || []).length ? ';' : ',';
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === sep) { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim()));
+}
+const normKey = h => h.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
+function parseDe(v) {
+  v = String(v || '').trim().replace(/\s|€|EUR/g, '');
+  if (!v) return NaN;
+  if (/,\d{1,2}$/.test(v)) v = v.replace(/\./g, '').replace(',', '.');
+  return parseFloat(v);
+}
+function parseDateDe(v) {
+  v = String(v || '').trim(); let m;
+  if ((m = v.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/))) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; }
+  if ((m = v.match(/^(\d{4})-(\d{2})-(\d{2})/))) return `${m[1]}-${m[2]}-${m[3]}`;
+  return null;
+}
+function hash36(str) { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); } h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909); return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36); }
+function parseBankCsv(text) {
+  const rows = csvRows(text);
+  const hi = rows.findIndex(r => r.some(c => /buchungstag|buchungsdatum/.test(normKey(c))) && r.some(c => normKey(c) === 'betrag' || normKey(c).startsWith('betrag')));
+  if (hi < 0) throw new Error('Keine Spalten „Buchungstag“ und „Betrag“ gefunden. Bitte den Export im Format „CSV-CAMT“ wählen.');
+  const H = rows[hi].map(normKey);
+  const col = (...names) => { for (const n of names) { const i = H.findIndex(h => h === n); if (i >= 0) return i; } for (const n of names) { const i = H.findIndex(h => h.startsWith(n)); if (i >= 0) return i; } return -1; };
+  const c = { acct: col('auftragskonto', 'ibanauftragskonto'), date: col('buchungstag', 'buchungsdatum'), type: col('buchungstext', 'umsatzart'),
+    purpose: col('verwendungszweck'), payee: col('beguenstigterzahlungspflichtiger', 'namezahlungsbeteiligter', 'empfaenger', 'zahlungsempfaenger'),
+    iban: col('kontonummeriban', 'ibanzahlungsbeteiligter', 'kontonummer'), amount: col('betrag'), info: col('info') };
+  const get = (r, k) => c[k] >= 0 ? String(r[c[k]] ?? '').trim() : '';
+  const tx = [], seen = {};
+  let account = '';
+  for (const r of rows.slice(hi + 1)) {
+    const date = parseDateDe(get(r, 'date')), amount = parseDe(get(r, 'amount'));
+    if (!date || !isFinite(amount) || !amount) continue;
+    account ||= get(r, 'acct').replace(/\s/g, '');
+    const t = { date, amount: Math.round(amount * 100) / 100, payee: get(r, 'payee'), purpose: get(r, 'purpose').replace(/\s+/g, ' '), type: get(r, 'type'),
+      iban: get(r, 'iban').replace(/\s/g, ''), pending: /vorgemerkt/i.test(get(r, 'info')) };
+    const base = 'imp' + hash36([t.date, t.amount, t.payee, t.purpose].join('|'));
+    seen[base] = (seen[base] || 0) + 1;
+    t.id = seen[base] > 1 ? base + seen[base] : base;   // gleiche Umsätze am selben Tag
+    tx.push(t);
+  }
+  if (!tx.length) throw new Error('In der Datei wurden keine Umsätze gefunden.');
+  return { account, tx: tx.sort((a, b) => b.date.localeCompare(a.date)) };
+}
+
+const GROCERY = /\b(REWE|EDEKA|E CENTER|E-CENTER|ALDI|LIDL|KAUFLAND|PENNY|NETTO|NORMA|MARKTKAUF|GLOBUS|REAL|TEGUT|NAH UND GUT|NAH & GUT|FAMILA|COMBI|K\+K|HIT)\b/i;
+let bank = null;   // { account, tx, acct, assign: {id: value}, on: {id: bool} }
+function openBankImport() {
+  bank = null; $('bankFile').value = ''; $('bankBody').innerHTML = ''; $('bankOk').disabled = true;
+  bankDlg.showModal();
+}
+$('bankFile').addEventListener('change', async e => {
+  const file = e.target.files[0]; if (!file) return;
+  const buf = await file.arrayBuffer();
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { text = new TextDecoder('windows-1252').decode(buf); }
+  try {
+    const r = parseBankCsv(text.replace(/^\uFEFF/, ''));
+    const last4 = r.account.slice(-4);
+    bank = { ...r, last4, acct: state.acctMap[last4] || 'joint', assign: {}, on: {} };
+    bankSuggest(); renderBank();
+  } catch (err) { $('bankBody').innerHTML = `<p class="small neg">${esc(err.message)}</p>`; $('bankOk').disabled = true; }
+});
+
+const txText = t => `${t.payee} ${t.purpose}`.toUpperCase();
+const txMonth = t => t.date.slice(0, 7);
+// Für welchen Monat zählt eine Überweisung? Mit Gehaltstag gegen Monatsende: für den nächsten.
+function transferMonth(i, date) {
+  const k = date.slice(0, 7);
+  return state.people[i].payDay && +date.slice(8, 10) >= 15 ? addMonths(k, 1) : k;
+}
+function bankSuggest() {
+  const acct = bank.acct, [nA, nB] = names();
+  const targets = state.items.filter(it => (it.budget || it.pot));
+  bank.tx.forEach(t => {
+    t.kind = 'none'; t.fixed = null; t.dupe = false;
+    const a = -t.amount, k = txMonth(t);
+    if (state.expenses.some(e => e.id === t.id)) { t.kind = 'done'; return; }
+    if (a > 0) {
+      const text = txText(t);
+      const rule = state.rules.find(r => text.includes(r.m) && targets.some(it => it.id === r.item));
+      const fixed = activeItems(k).find(it => it.payer === acct && !it.budget && !it.pot && costIn(it, k) > 0 && Math.abs(costIn(it, k) - a) <= Math.max(0.02, costIn(it, k) * 0.01));
+      let item = rule ? rule.item : null;
+      if (!item && !fixed && GROCERY.test(text)) item = (activeItems(k).find(it => it.budget && it.payer === acct && /lebensmittel|einkauf/i.test(it.category + ' ' + it.name)) || activeItems(k).find(it => it.budget && it.payer === acct))?.id || null;
+      if (item) {
+        t.kind = 'exp'; bank.assign[t.id] = 'i:' + item;
+        // schon von Hand eingetragen? gleicher Betrag, gleiche Kategorie, höchstens 3 Tage Abstand
+        t.dupe = state.expenses.some(e => e.item_id === item && !String(e.id).startsWith('imp') && Math.abs(+e.amount - a) < 0.005 && Math.abs(new Date(e.spent_on) - new Date(t.date)) <= 3 * 864e5);
+        bank.on[t.id] = !t.dupe && !t.pending;
+      } else if (fixed) { t.kind = 'fixed'; t.fixed = fixed; }
+    } else if (acct === 'joint') {
+      const text = txText(t), mapped = Object.entries(state.acctMap).find(([l4, v]) => (v === 'a' || v === 'b') && t.iban.endsWith(l4));
+      const pi = mapped ? (mapped[1] === 'a' ? 0 : 1) : nA && text.includes(nA.toUpperCase()) ? 0 : nB && text.includes(nB.toUpperCase()) ? 1 : -1;
+      if (pi >= 0) { t.kind = 'tr'; bank.assign[t.id] = 't:' + ['a', 'b'][pi]; bank.on[t.id] = !t.pending; }
+    }
+  });
+}
+function renderBank() {
+  if (!bank) return;
+  const [nA, nB] = names(), acctName = { joint: 'Gemeinschaftskonto', a: 'Konto ' + nA, b: 'Konto ' + nB };
+  const months = [...new Set(bank.tx.map(txMonth))].sort(), lastK = months[months.length - 1];
+  const opts = state.items.filter(it => (it.budget || it.pot) && isActive(it, lastK));
+  const sel = t => {
+    const v = bank.assign[t.id] || '', o = [['', 'nicht übernehmen']];
+    if (t.amount < 0) opts.forEach(it => o.push(['i:' + it.id, (it.pot ? 'Rücklage ' : '') + it.name]));
+    if (t.amount > 0 && bank.acct === 'joint') o.push(['t:a', 'Überweisung ' + nA], ['t:b', 'Überweisung ' + nB]);
+    return `<select class="input" data-assign="${t.id}">${o.map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  };
+  // Welche festen Abbuchungen des letzten Monats wurden gefunden, welche fehlen noch?
+  const fixedK = activeItems(lastK).filter(it => it.payer === bank.acct && !it.budget && !it.pot && costIn(it, lastK) > 0);
+  const found = new Set(bank.tx.filter(t => t.kind === 'fixed' && txMonth(t) === lastK).map(t => t.fixed.id));
+  const missing = fixedK.filter(it => !found.has(it.id));
+  const nExp = bank.tx.filter(t => bank.on[t.id] && (bank.assign[t.id] || '').startsWith('i:')).length;
+  const nTr = bank.tx.filter(t => bank.on[t.id] && (bank.assign[t.id] || '').startsWith('t:')).length;
+  $('bankBody').innerHTML = `
+    <div class="field"><label>Welches Konto ist das?${bank.last4 ? ` <span class="muted">(IBAN endet auf ${esc(bank.last4)})</span>` : ''}</label>
+      <div class="seg" id="bankAcct">${Object.entries(acctName).map(([k, l]) => `<button type="button" data-ba="${k}" class="${bank.acct === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div></div>
+    <div class="bsum">
+      <div>${bank.tx.length} Umsätze vom ${new Date(bank.tx[bank.tx.length - 1].date + 'T12:00').toLocaleDateString('de-DE')} bis ${new Date(bank.tx[0].date + 'T12:00').toLocaleDateString('de-DE')}</div>
+      <div>${fixedK.length ? `Feste Abbuchungen im ${monthName(lastK)}: <span class="pos">${found.size} gefunden</span>${missing.length ? ` · noch nicht abgebucht: ${missing.map(it => esc(it.name)).join(', ')}` : ''}` : ''}</div>
+    </div>
+    <table class="btx num">${bank.tx.map(t => {
+      const tag = t.kind === 'done' ? '<span class="btag ok">schon übernommen</span>' : t.kind === 'fixed' ? `<span class="btag ok">✓ ${esc(t.fixed.name)}</span>` : sel(t);
+      const cb = t.kind === 'done' || t.kind === 'fixed' ? '' : `<input type="checkbox" data-on="${t.id}" ${bank.on[t.id] ? 'checked' : ''}>`;
+      const note = t.dupe ? ' · schon von Hand eingetragen?' : t.pending ? ' · vorgemerkt' : '';
+      return `<tr class="${bank.on[t.id] || t.kind === 'fixed' ? '' : 'off'}"><td>${cb}</td><td><div class="who">${esc(t.payee || t.type || '–')}</div><div class="pz">${new Date(t.date + 'T12:00').toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })} · ${esc(t.purpose)}${note}</div></td>
+        <td class="amt ${t.amount < 0 ? '' : 'pos'}">${t.amount < 0 ? '−' : '+'}${fmt(Math.abs(t.amount))}</td><td class="tg">${tag}</td></tr>`;
+    }).join('')}</table>
+    ${bank.acct === 'joint' && state.savingsAcct === 'joint' ? `<div class="field" style="margin-top:16px"><label for="bankBal">Kontostand laut Banking (optional)</label>
+      <input class="input num" id="bankBal" type="number" inputmode="decimal" step="0.01" placeholder="z. B. 1234,56">
+      <span class="tiny muted">Wird als Erspartes von heute übernommen${jointPots().length ? `, abzüglich Rücklagen (${fmt(potsTotal())})` : ''}.</span></div>` : ''}
+    <p class="tiny muted" style="margin:10px 0 0">Übernehmen: ${nExp} ${nExp === 1 ? 'Ausgabe' : 'Ausgaben'}${bank.acct === 'joint' ? `, ${nTr} ${nTr === 1 ? 'Überweisung' : 'Überweisungen'} abhaken` : ''}. Ordnet ihr einen Händler von Hand zu, merkt sich die App das fürs nächste Mal.</p>`;
+  $('bankOk').disabled = !(nExp || nTr) && !(bank.acct === 'joint' && state.savingsAcct === 'joint');
+}
+$('bankBody').addEventListener('click', e => {
+  const b = e.target.closest('[data-ba]'); if (!b) return;
+  bank.acct = b.dataset.ba; bank.assign = {}; bank.on = {}; bankSuggest(); renderBank();
+});
+$('bankBody').addEventListener('change', e => {
+  const s = e.target.closest('[data-assign]'), c = e.target.closest('[data-on]');
+  if (s) { bank.assign[s.dataset.assign] = s.value; bank.on[s.dataset.assign] = !!s.value; const t = bank.tx.find(x => x.id === s.dataset.assign); if (t) t.manual = true; renderBank(); }
+  if (c) { bank.on[c.dataset.on] = c.checked; renderBank(); }
+});
+$('bankForm').addEventListener('submit', e => {
+  if (!bank) return;
+  const [nA, nB] = names(); let nE = 0, nT = 0;
+  if (bank.last4) state.acctMap[bank.last4] = bank.acct;
+  bank.tx.forEach(t => {
+    const v = bank.assign[t.id] || '';
+    if (!bank.on[t.id] || !v || t.kind === 'done') return;
+    if (v.startsWith('i:')) {
+      const item = v.slice(2), ex = { id: t.id, item_id: item, amount: Math.abs(t.amount), spent_on: t.date, note: (t.payee || t.purpose).slice(0, 60), created_by: null };
+      state.expenses.push(ex); Store.addExpense(ex); nE++;
+      // Regel merken, wenn von Hand zugeordnet: Händlername (erste zwei Wörter)
+      if (t.manual && t.payee) {
+        const m = t.payee.toUpperCase().replace(/[^A-ZÄÖÜ0-9 &+.-]/g, ' ').trim().split(/\s+/).slice(0, 2).join(' ');
+        if (m.length >= 3) { state.rules = state.rules.filter(r => r.m !== m); state.rules.push({ m, item }); }
+      }
+    } else if (v.startsWith('t:')) {
+      const k = v.slice(2), mk = transferMonth(k === 'a' ? 0 : 1, t.date);
+      state.transfers[mk] = { ...(state.transfers[mk] || {}), [k]: true }; nT++;
+      if (t.iban && t.iban.length >= 4) state.acctMap[t.iban.slice(-4)] = k;
+    }
+  });
+  const bal = $('bankBal') ? parseFloat($('bankBal').value) : NaN;
+  if (isFinite(bal)) { state.savings.balance = Math.round((bal - potsTotal()) * 100) / 100; state.savings.asOf = todayIso(); }
+  Store.saveSettings(); render();
+  toast([nE && `${nE} ${nE === 1 ? 'Ausgabe' : 'Ausgaben'} übernommen`, nT && `${nT} ${nT === 1 ? 'Überweisung' : 'Überweisungen'} abgehakt`, isFinite(bal) && 'Erspartes aktualisiert'].filter(Boolean).join(' · ') || 'Nichts übernommen');
+});
 
 /* =================================================================== Monatsabschluss */
 function openClose(k) {

@@ -19,6 +19,7 @@ create table if not exists public.items (
   payer       text not null default 'a' check (payer in ('a', 'b', 'joint')),
   split       text not null default 'default' check (split in ('default', 'equal', 'income', 'a', 'b')),
   ends        text check (ends ~ '^[0-9]{4}-[0-9]{2}$'),   -- letzter Monat (JJJJ-MM), danach abbezahlt
+  day         text check (day ~ '^([1-9]|[12][0-9]|3[01])(-([1-9]|[12][0-9]|3[01]))?$'),   -- Abbuchungstag '15' oder Zeitraum '1-3'
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );

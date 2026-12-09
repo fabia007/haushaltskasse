@@ -4,8 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0e0e10" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f6f4" id="themeColor">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Haushalt">
@@ -14,6 +13,11 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317171a'/%3E%3Cpath d='M18 46V30l14-11 14 11v16' fill='none' stroke='%23fff' stroke-width='4.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>
+  try { const d = JSON.parse(localStorage.getItem('hk.design') || '{}'), t = d.theme || 'auto';
+    document.documentElement.dataset.theme = t === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t;
+  } catch (e) { document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; }
+</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   :root {
@@ -26,15 +30,25 @@
     --nav-h: 64px;
     --font: "Inter var", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0e0e10; --surface: #161618; --surface-2: #1f1f22; --hover: #1b1b1e;
-      --text: #ececee; --muted: #98989f; --faint: #66666c; --line: #26262a; --line-strong: #34343a;
-      --ink: #ececee; --ink-text: #0e0e10;
-      --a: #8394f2; --b: #e48a72; --joint: #8d8d93;
-      --pos: #6cc596; --neg: #f0806a;
-    }
+  :root[data-theme="dark"] {
+    --bg: #0e0e10; --surface: #161618; --surface-2: #1f1f22; --hover: #1b1b1e;
+    --text: #ececee; --muted: #98989f; --faint: #66666c; --line: #26262a; --line-strong: #34343a;
+    --ink: #ececee; --ink-text: #0e0e10;
+    --a: #8394f2; --b: #e48a72; --joint: #8d8d93;
+    --pos: #6cc596; --neg: #f0806a;
+    color-scheme: dark;
   }
+  :root[data-theme="light"] { color-scheme: light; }
+  /* Beträge verbergen (Augen-Knopf oben) */
+  .hide-amounts main .num:not(input):not(select), .hide-amounts main .amt, .hide-amounts .stats b { filter: blur(7px); transition: filter .15s; }
+  .topbar .eye { margin-left: auto; color: var(--muted); }
+  @media (min-width: 900px) { .topbar .eye { margin-left: 0; } }
+  .sw-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .sw { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line-strong); }
+  .sw.on { box-shadow: 0 0 0 2px var(--text); }
+  .dz { display: grid; grid-template-columns: 110px 1fr; gap: 10px 14px; align-items: center; }
+  .dz > label { font-size: 13.5px; color: var(--muted); }
+  @media (max-width: 600px) { .dz { grid-template-columns: 1fr; gap: 6px; } .dz > label { margin-top: 8px; } }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   [hidden] { display: none !important; }
   :root { color-scheme: light dark; }
@@ -342,6 +356,8 @@
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M4 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 1 4 7.5zM16 13.5h.01" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="10" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16M10.6 6.1A9.6 9.6 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-2.8 3.4M6.6 7.6C4 9.4 2.5 12 2.5 12S6 18 12 18c1.6 0 3-.4 4.2-1M9.9 10a3 3 0 0 0 4.1 4.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
@@ -388,6 +404,7 @@
       <button data-view="save">Sparen</button>
       <button data-view="settings">Einstellungen</button>
     </nav>
+    <button class="iconbtn eye" id="eyeBtn" aria-label="Beträge verbergen" title="Beträge verbergen"><svg width="18" height="18"><use href="#i-eye"/></svg></button>
     <button class="btn primary top-add" onclick="openItem()"><svg width="16" height="16"><use href="#i-plus"/></svg>Ausgabe</button>
   </div></header>
 
@@ -564,6 +581,21 @@
       </div>
 
       <div class="col">
+        <div class="card">
+          <div class="card-h"><h2>Darstellung</h2><span class="aside">nur auf diesem Gerät</span></div>
+          <div class="dz">
+            <label>Modus</label><div class="seg" id="dTheme"></div>
+            <label>Akzent</label><div class="sw-row" id="dAccent"></div>
+            <label id="dAL">Farbe A</label><div class="sw-row" id="dA"></div>
+            <label id="dBL">Farbe B</label><div class="sw-row" id="dB"></div>
+            <label>Gemeinsam</label><div class="sw-row" id="dJoint"></div>
+            <label>Schriftgröße</label><div class="seg" id="dSize"></div>
+            <label>Ecken</label><div class="seg" id="dRadius"></div>
+          </div>
+          <label class="chk" style="margin-top:16px"><input type="checkbox" id="dHide"><span>Beträge beim Öffnen verbergen<br><span class="tiny muted">Praktisch, wenn jemand aufs Handy schaut. Oben mit dem Auge wieder einblenden.</span></span></label>
+          <button class="link" style="margin-top:12px" id="dReset">Zurücksetzen</button>
+        </div>
+
         <div class="card">
           <div class="card-h"><h2>Was wäre wenn?</h2></div>
           <p class="small muted" style="margin:0 0 14px">Spielt Änderungen durch, zum Beispiel ein neues Auto, einen Umzug oder Teilzeit. Nichts davon wird gespeichert. Oben seht ihr den Unterschied zu euren echten Zahlen.</p>
@@ -785,6 +817,41 @@ const fmt0 = v => eur0.format(Math.round(+v || 0));
 const signed = v => (v > 0.004 ? '+' : v < -0.004 ? '−' : '') + fmt(Math.abs(v));
 const pctFmt = v => (v * 100).toFixed(1).replace('.', ',').replace(',0', '') + ' %';
 const INTERVALS = { 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' };
+/* ---------- Darstellung (pro Gerät in localStorage) */
+const SWATCH = { blau: ['#4a62d8', '#8394f2'], rot: ['#c8553d', '#e48a72'], gruen: ['#2b7a52', '#6cc596'], ocker: ['#a87a1e', '#d9b25a'],
+  violett: ['#7a5bc7', '#a990ee'], tuerkis: ['#2f86a6', '#6cc0dc'], rosa: ['#c25f8c', '#e58db5'], grau: ['#8a8a83', '#8d8d93'] };
+const ACCENTS = { graphit: ['#17171a', '#ececee'], tanne: ['#1f5b45', '#7fcfa8'], nacht: ['#24398f', '#9aaaf5'], aubergine: ['#5b2a6e', '#cfa6e6'], terrakotta: ['#a2432c', '#f0a38c'] };
+const DESIGN0 = { theme: 'auto', accent: 'graphit', a: 'blau', b: 'rot', joint: 'grau', size: 'm', radius: 'round', hide: false };
+let design = { ...DESIGN0 };
+try { design = { ...DESIGN0, ...JSON.parse(localStorage.getItem('hk.design') || '{}') }; } catch (e) { }
+let amountsHidden = !!design.hide;
+const darkMQ = matchMedia('(prefers-color-scheme: dark)');
+function applyDesign() {
+  const d = design, dark = d.theme === 'dark' || (d.theme === 'auto' && darkMQ.matches), i = dark ? 1 : 0, r = document.documentElement, st = r.style;
+  r.dataset.theme = dark ? 'dark' : 'light';
+  st.setProperty('--ink', (ACCENTS[d.accent] || ACCENTS.graphit)[i]);
+  st.setProperty('--ink-text', dark ? '#0e0e10' : '#ffffff');
+  ['a', 'b', 'joint'].forEach(k => st.setProperty('--' + k, (SWATCH[d[k]] || SWATCH[DESIGN0[k]])[i]));
+  const rad = { round: [14, 10], soft: [9, 7], square: [4, 3] }[d.radius] || [14, 10];
+  st.setProperty('--r', rad[0] + 'px'); st.setProperty('--r-sm', rad[1] + 'px');
+  st.zoom = { s: .93, m: 1, l: 1.08, xl: 1.16 }[d.size] || 1;
+  r.classList.toggle('hide-amounts', amountsHidden);
+  $('eyeBtn').innerHTML = `<svg width="18" height="18"><use href="#i-${amountsHidden ? 'eye-off' : 'eye'}"/></svg>`;
+  $('eyeBtn').setAttribute('aria-label', amountsHidden ? 'Beträge zeigen' : 'Beträge verbergen');
+  $('themeColor').content = getComputedStyle(r).getPropertyValue('--bg').trim() || (dark ? '#0e0e10' : '#f6f6f4');
+}
+function saveDesign() { safe(() => localStorage.setItem('hk.design', JSON.stringify(design))); applyDesign(); renderDesign(); }
+function renderDesign() {
+  const dark = document.documentElement.dataset.theme === 'dark', i = dark ? 1 : 0, [nA, nB] = names();
+  const seg = (id, key, opts) => $(id).innerHTML = opts.map(([v, l]) => `<button type="button" data-dk="${key}" data-dv="${v}" class="${design[key] === v ? 'on' : ''}">${l}</button>`).join('');
+  const sws = (id, key, pal) => $(id).innerHTML = Object.entries(pal).map(([v, c]) => `<button type="button" class="sw ${design[key] === v ? 'on' : ''}" data-dk="${key}" data-dv="${v}" style="background:${c[i]}" aria-label="${v}"></button>`).join('');
+  seg('dTheme', 'theme', [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']]);
+  sws('dAccent', 'accent', ACCENTS); sws('dA', 'a', SWATCH); sws('dB', 'b', SWATCH); sws('dJoint', 'joint', SWATCH);
+  $('dAL').textContent = nA; $('dBL').textContent = nB;
+  seg('dSize', 'size', [['s', 'Klein'], ['m', 'Normal'], ['l', 'Groß'], ['xl', 'Sehr groß']]);
+  seg('dRadius', 'radius', [['round', 'Rund'], ['soft', 'Weich'], ['square', 'Eckig']]);
+  $('dHide').checked = !!design.hide;
+}
 const CAT_COLORS = ['#4a62d8', '#c8553d', '#2b7a52', '#b08326', '#7a5bc7', '#2f86a6', '#9a6b4f', '#c25f8c', '#6b7f3a', '#5f6b7a', '#a0743a'];
 const MODES = [
   { v: 'pool', t: 'Gemeinsamer Topf', tag: 'wie in der Excel', d: 'Jeder überweist alles, was nach dem eigenen Konto übrig bleibt. Das Plus bleibt auf dem Gemeinschaftskonto.' },
@@ -795,6 +862,15 @@ const MODES = [
 ];
 const $ = id => document.getElementById(id);
 const WIDE = matchMedia('(min-width: 900px)');
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-dk]'); if (!b) return;
+  design[b.dataset.dk] = b.dataset.dv; saveDesign();
+});
+$('dHide').addEventListener('change', e => { design.hide = e.target.checked; saveDesign(); });
+$('dReset').addEventListener('click', () => { design = { ...DESIGN0 }; amountsHidden = false; saveDesign(); });
+$('eyeBtn').addEventListener('click', () => { amountsHidden = !amountsHidden; applyDesign(); });
+darkMQ.addEventListener('change', () => { if (design.theme === 'auto') { applyDesign(); renderDesign(); } });
+applyDesign();
 const dlg = $('dlg'), goalDlg = $('goalDlg'), oneoffDlg = $('oneoffDlg'), expDlg = $('expDlg'), closeDlg = $('closeDlg'), incDlg = $('incDlg'), bankDlg = $('bankDlg');
 const DIALOGS = [dlg, goalDlg, oneoffDlg, expDlg, closeDlg, incDlg, bankDlg];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -1492,6 +1568,7 @@ function renderSavings(t) {
 }
 
 function renderSettings(t) {
+  renderDesign();
   const [A, B] = state.people, [nA, nB] = names();
   [A, B].forEach((p, i) => { setVal(i ? 'payB' : 'payA', p.payDay ?? ''); $(i ? 'payBL' : 'payAL').textContent = `Gehalt ${[nA, nB][i]} kommt`; });
   const pays = [0, 1].map(i => payDate(i, ym())).map((d, i) => d && `${[nA, nB][i]} am ${d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}`).filter(Boolean);

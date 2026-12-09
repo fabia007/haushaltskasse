@@ -41,8 +41,25 @@
   :root[data-theme="light"] { color-scheme: light; }
   /* Beträge verbergen (Augen-Knopf oben) */
   .hide-amounts main .num:not(input):not(select), .hide-amounts main .amt, .hide-amounts .stats b { filter: blur(7px); transition: filter .15s; }
-  .topbar .eye { margin-left: auto; color: var(--muted); }
-  @media (min-width: 900px) { .topbar .eye { margin-left: 0; } }
+  .topbar .eye { margin-left: auto; }
+  .topbar .iconbtn { color: var(--muted); }
+  @media (min-width: 900px) { .topbar .eye { margin-left: 0; } .topbar .wrap { gap: 10px; } .topbar .topnav { margin-left: 18px; } }
+  dialog.menu { width: min(380px, calc(100vw - 16px)); padding: 0; }
+  dialog.menu .dz { grid-template-columns: 1fr; gap: 6px; }
+  dialog.menu .dz > label { margin-top: 8px; font-size: 12.5px; }
+  dialog.menu .dz > label:first-child { margin-top: 0; }
+  dialog.menu .seg { display: flex; width: 100%; }
+  dialog.menu .seg button { flex: 1; }
+  dialog.menu .sw-row { gap: 10px; }
+  dialog.menu::backdrop { background: transparent; }
+  .menu-in { padding: 18px; }
+  @media (min-width: 601px) {
+    dialog.menu { position: fixed; margin: 0; inset: calc(58px + env(safe-area-inset-top)) max(14px, calc(50vw - 340px)) auto auto; max-height: calc(100vh - 80px); overflow: auto;
+      box-shadow: 0 18px 50px rgba(0,0,0,.22); animation: pop .14s ease; }
+  }
+  @media (min-width: 900px) { dialog.menu { right: max(14px, calc(50vw - 560px)); } }
+  @media (max-width: 600px) { dialog.menu::backdrop { background: rgba(10,10,12,.35); } }
+  @keyframes pop { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
   .sw-row { display: flex; gap: 8px; flex-wrap: wrap; }
   .sw { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line-strong); }
   .sw.on { box-shadow: 0 0 0 2px var(--text); }
@@ -356,6 +373,7 @@
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M4 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 1 4 7.5zM16 13.5h.01" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="10" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7h2.1A4.4 4.4 0 0 0 20.5 10.3C20.5 6.5 16.7 3.5 12 3.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="7.8" cy="11.3" r="1.2" fill="currentColor"/><circle cx="10.6" cy="7.6" r="1.2" fill="currentColor"/><circle cx="15" cy="7.8" r="1.2" fill="currentColor"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
   <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16M10.6 6.1A9.6 9.6 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-2.8 3.4M6.6 7.6C4 9.4 2.5 12 2.5 12S6 18 12 18c1.6 0 3-.4 4.2-1M9.9 10a3 3 0 0 0 4.1 4.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
@@ -404,7 +422,8 @@
       <button data-view="save">Sparen</button>
       <button data-view="settings">Einstellungen</button>
     </nav>
-    <button class="iconbtn eye" id="eyeBtn" aria-label="Beträge verbergen" title="Beträge verbergen"><svg width="18" height="18"><use href="#i-eye"/></svg></button>
+    <button class="iconbtn eye" id="designBtn" aria-label="Darstellung anpassen" title="Darstellung anpassen" aria-haspopup="dialog"><svg width="18" height="18"><use href="#i-palette"/></svg></button>
+    <button class="iconbtn" id="eyeBtn" aria-label="Beträge verbergen" title="Beträge verbergen"><svg width="18" height="18"><use href="#i-eye"/></svg></button>
     <button class="btn primary top-add" onclick="openItem()"><svg width="16" height="16"><use href="#i-plus"/></svg>Ausgabe</button>
   </div></header>
 
@@ -582,21 +601,6 @@
 
       <div class="col">
         <div class="card">
-          <div class="card-h"><h2>Darstellung</h2><span class="aside">nur auf diesem Gerät</span></div>
-          <div class="dz">
-            <label>Modus</label><div class="seg" id="dTheme"></div>
-            <label>Akzent</label><div class="sw-row" id="dAccent"></div>
-            <label id="dAL">Farbe A</label><div class="sw-row" id="dA"></div>
-            <label id="dBL">Farbe B</label><div class="sw-row" id="dB"></div>
-            <label>Gemeinsam</label><div class="sw-row" id="dJoint"></div>
-            <label>Schriftgröße</label><div class="seg" id="dSize"></div>
-            <label>Ecken</label><div class="seg" id="dRadius"></div>
-          </div>
-          <label class="chk" style="margin-top:16px"><input type="checkbox" id="dHide"><span>Beträge beim Öffnen verbergen<br><span class="tiny muted">Praktisch, wenn jemand aufs Handy schaut. Oben mit dem Auge wieder einblenden.</span></span></label>
-          <button class="link" style="margin-top:12px" id="dReset">Zurücksetzen</button>
-        </div>
-
-        <div class="card">
           <div class="card-h"><h2>Was wäre wenn?</h2></div>
           <p class="small muted" style="margin:0 0 14px">Spielt Änderungen durch, zum Beispiel ein neues Auto, einen Umzug oder Teilzeit. Nichts davon wird gespeichert. Oben seht ihr den Unterschied zu euren echten Zahlen.</p>
           <button class="btn" onclick="startScenario()">Ausprobieren</button>
@@ -717,6 +721,24 @@
     </div>
     <div id="eList"></div>
   </form>
+</dialog>
+
+<!-- Darstellung: Menü oben rechts -->
+<dialog id="designDlg" class="menu" aria-label="Darstellung">
+  <div class="menu-in">
+    <div class="card-h" style="margin-bottom:14px"><h2>Darstellung</h2><span class="aside">nur auf diesem Gerät</span></div>
+    <div class="dz">
+            <label>Modus</label><div class="seg" id="dTheme"></div>
+            <label>Akzent</label><div class="sw-row" id="dAccent"></div>
+            <label id="dAL">Farbe A</label><div class="sw-row" id="dA"></div>
+            <label id="dBL">Farbe B</label><div class="sw-row" id="dB"></div>
+            <label>Gemeinsam</label><div class="sw-row" id="dJoint"></div>
+            <label>Schriftgröße</label><div class="seg" id="dSize"></div>
+            <label>Ecken</label><div class="seg" id="dRadius"></div>
+          </div>
+          <label class="chk" style="margin-top:16px"><input type="checkbox" id="dHide"><span>Beträge beim Öffnen verbergen<br><span class="tiny muted">Praktisch, wenn jemand aufs Handy schaut. Oben mit dem Auge wieder einblenden.</span></span></label>
+          <button class="link" style="margin-top:12px" id="dReset">Zurücksetzen</button>
+  </div>
 </dialog>
 
 <!-- Umsätze aus dem Banking -->
@@ -869,10 +891,14 @@ document.addEventListener('click', e => {
 $('dHide').addEventListener('change', e => { design.hide = e.target.checked; saveDesign(); });
 $('dReset').addEventListener('click', () => { design = { ...DESIGN0 }; amountsHidden = false; saveDesign(); });
 $('eyeBtn').addEventListener('click', () => { amountsHidden = !amountsHidden; applyDesign(); });
+$('designBtn').addEventListener('click', () => { const d = $('designDlg'); if (d.open) return d.close(); renderDesign(); d.showModal(); });
+// Klick daneben schließt das Menü
+$('designDlg').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 darkMQ.addEventListener('change', () => { if (design.theme === 'auto') { applyDesign(); renderDesign(); } });
 applyDesign();
 const dlg = $('dlg'), goalDlg = $('goalDlg'), oneoffDlg = $('oneoffDlg'), expDlg = $('expDlg'), closeDlg = $('closeDlg'), incDlg = $('incDlg'), bankDlg = $('bankDlg');
-const DIALOGS = [dlg, goalDlg, oneoffDlg, expDlg, closeDlg, incDlg, bankDlg];
+const designDlg = $('designDlg');
+const DIALOGS = [dlg, goalDlg, oneoffDlg, expDlg, closeDlg, incDlg, bankDlg, designDlg];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const clone = o => JSON.parse(JSON.stringify(o));
 

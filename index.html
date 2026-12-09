@@ -474,6 +474,11 @@
             <div class="field" style="margin:0"><label for="nameB">Name 2</label><input class="input" id="nameB" autocomplete="off"></div>
             <div class="field" style="margin:0"><label for="incB">Gehalt</label><input class="input num" id="incB" type="number" inputmode="decimal" step="0.01" min="0"></div>
           </div>
+          <div class="grid2" style="margin-top:14px">
+            <div class="field" style="margin:0"><label for="payA" id="payAL">Gehalt kommt am</label><select class="input" id="payA"></select></div>
+            <div class="field" style="margin:0"><label for="payB" id="payBL">Gehalt kommt am</label><select class="input" id="payB"></select></div>
+          </div>
+          <p class="tiny muted" id="payInfo" style="margin:8px 0 0"></p>
           <div class="subhead"><span>Geplante Gehaltsänderungen</span><button class="link" onclick="openInc()">Änderung planen</button></div>
           <div id="incChanges"></div>
         </div>
@@ -483,15 +488,6 @@
           <div class="field"><label>Wo liegt das Ersparte?</label><div class="seg" id="saveAcctSeg"></div></div>
           <div class="field" id="restWrap"><label>Was jedem am Monatsende übrig bleibt</label><div class="seg" id="restSeg"></div></div>
           <p class="tiny muted" id="saveInfo" style="margin:0"></p>
-        </div>
-
-        <div class="card">
-          <div class="card-h"><h2>Gehaltseingang</h2></div>
-          <div class="inline">
-            <label for="payDay" class="small">Das Gehalt kommt am</label>
-            <select class="input" id="payDay" style="width:auto"></select>
-          </div>
-          <p class="tiny muted" id="payInfo" style="margin:10px 0 0"></p>
         </div>
 
         <div class="card">
@@ -784,7 +780,7 @@ const Store = {
     ends: r.ends || null, starts: r.starts || null, due: r.due || null, day: r.day || null, budget: !!r.budget, reserve: !!r.reserve, pot: r.pot || null }),
   expFromRow: r => ({ id: r.id, item_id: r.item_id, amount: +r.amount, spent_on: r.spent_on, note: r.note || '', created_by: r.created_by || null }),
   settingsOf: s => ({ people: s.people, splitMode: s.splitMode, customPct: s.customPct, savingsAcct: s.savingsAcct, restMode: s.restMode,
-    savings: s.savings, transfers: s.transfers, closings: s.closings, payDay: s.payDay ?? null }),
+    savings: s.savings, transfers: s.transfers, closings: s.closings }),
 
   async loadAll() {
     if (!CLOUD) { state = this.loadLocal(); return; }
@@ -872,7 +868,11 @@ const Store = {
 function normalize(s) {
   const d = defaultSettings();
   const people = Array.isArray(s.people) && s.people.length === 2 ? s.people : d.people;
-  people.forEach(p => { if (!Array.isArray(p.changes)) p.changes = []; });
+  people.forEach(p => {
+    if (!Array.isArray(p.changes)) p.changes = [];
+    if (p.payDay === undefined && s.payDay) p.payDay = s.payDay;
+    p.payDay = p.payDay === 'last' ? 'last' : +p.payDay >= 2 && +p.payDay <= 31 ? +p.payDay : null;
+  });
   return {
     people,
     splitMode: MODES.some(m => m.v === s.splitMode) ? s.splitMode : d.splitMode,
@@ -882,7 +882,6 @@ function normalize(s) {
     savings: { ...d.savings, ...(s.savings || {}), goals: s.savings?.goals || [], oneoffs: s.savings?.oneoffs || [] },
     transfers: s.transfers && typeof s.transfers === 'object' ? s.transfers : {},
     closings: s.closings && typeof s.closings === 'object' ? s.closings : {},
-    payDay: +s.payDay >= 2 && +s.payDay <= 31 ? +s.payDay : null,
     items: s.items || [],
     expenses: s.expenses || []
   };
@@ -929,12 +928,34 @@ function ratesLeft(it, k = ym()) {
 const ratesTxt = n => n ? `noch ${n} ${n === 1 ? 'Rate' : 'Raten'}` : 'alles bezahlt';
 
 /* Planmonat: Kommt das Gehalt gegen Monatsende für den nächsten Monat, wird ab dem Gehaltstag mit dem nächsten Monat gerechnet. */
-function planYm() {
-  const d = new Date(), pd = state.payDay;
-  if (!pd) return ym();
-  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-  return d.getDate() >= Math.min(pd, last) ? addMonths(ym(), 1) : ym();
+/* Bankarbeitstage: kein Wochenende, keine TARGET-Feiertage, nicht Heiligabend und Silvester. */
+function easter(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  return new Date(y, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1);
 }
+function isBankDay(d) {
+  if (d.getDay() === 0 || d.getDay() === 6) return false;
+  const md = `${d.getMonth() + 1}-${d.getDate()}`;
+  if (['1-1', '5-1', '12-24', '12-25', '12-26', '12-31'].includes(md)) return false;
+  const e = easter(d.getFullYear()), diff = Math.round((d - e) / 864e5);
+  return diff !== -2 && diff !== 1;   // Karfreitag, Ostermontag
+}
+/* Tag, an dem das Gehalt im Monat k ankommt: fällt er auf keinen Bankarbeitstag, kommt es am Bankarbeitstag davor. */
+function payDate(i, k) {
+  const pd = state.people[i].payDay; if (!pd) return null;
+  const [y, m] = ymParts(k), last = new Date(y, m, 0).getDate();
+  const d = new Date(y, m - 1, pd === 'last' ? last : Math.min(pd, last));
+  while (!isBankDay(d)) d.setDate(d.getDate() - 1);
+  return d;
+}
+/* Für welchen Monat rechnet die Person gerade? Ab ihrem Gehaltstag schon mit dem nächsten. */
+function personYm(i) {
+  const pd = payDate(i, ym()), now = new Date(); now.setHours(0, 0, 0, 0);
+  return pd && now >= pd ? addMonths(ym(), 1) : ym();
+}
+/* Planmonat für Übersicht und Ausgaben: sobald bei einem das Gehalt da ist, der nächste Monat. */
+const planYm = () => [personYm(0), personYm(1)].sort().pop();
 
 /* Eine Ausgabe läuft vom ersten bis einschließlich zum letzten Monat. */
 const isActive = (it, k = ym()) => (!it.starts || it.starts <= k) && (!it.ends || it.ends >= k);
@@ -1055,15 +1076,17 @@ function render() {
       <span class="v ${t.left < 0 ? 'neg' : ''}">${fmt(t.left)}</span><span class="s">${fmt0(t.left * 12)} im Jahr</span></div>`;
 
   // ---- Überweisungen (mit Abhaken)
-  const done = state.transfers[plan] || {};
   $('modeLink').textContent = MODES.find(m => m.v === sp.mode).t;
   $('flow').innerHTML = [0, 1].map(i => {
-    const k = i ? 'b' : 'a';
-    const tr = i ? sp.tB : sp.tA, keep = i ? sp.keepB : sp.keepA, inc = i ? t.incB : t.incA, own = t.acct[k], ex = t.extra[k];
-    const why = pool ? `${fmt0(inc)} Gehalt − ${fmt0(own)} eigenes Konto${ex ? ` − ${fmt0(ex)} einmalig` : ''}`
-      : `${pctFmt(i ? 1 - sp.share : sp.share)} von ${fmt0(t.acct.joint + t.extra.joint)}`;
+    const k = i ? 'b' : 'a', pk = personYm(i), done = state.transfers[pk] || {};
+    const pt = pk === plan ? t : totals(pk), psp = pk === plan ? sp : splitFor(state.splitMode, pt);
+    const pd = payDate(i, ym()), payTxt = pd ? ` · Gehalt ${pd.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })}` : '';
+    const monTxt = pk !== plan ? `für ${monthName(pk)} · ` : '';
+    const tr = i ? psp.tB : psp.tA, keep = i ? psp.keepB : psp.keepA, inc = i ? pt.incB : pt.incA, own = pt.acct[k], ex = pt.extra[k];
+    const why = monTxt + (pool ? `${fmt0(inc)} Gehalt − ${fmt0(own)} eigenes Konto${ex ? ` − ${fmt0(ex)} einmalig` : ''}`
+      : `${pctFmt(i ? 1 - psp.share : psp.share)} von ${fmt0(pt.acct.joint + pt.extra.joint)}`) + payTxt;
     const keepTxt = pool ? '' : `<div class="keep">bleibt: <span class="${keep < 0 ? 'neg' : ''}">${fmt(keep)}</span></div>`;
-    const tick = tr > 0 ? `<button class="tbtn ${done[k] ? 'done' : ''}" data-transfer="${k}">${done[k] ? '✓ überwiesen' : 'als überwiesen abhaken'}</button>` : '';
+    const tick = tr > 0 ? `<button class="tbtn ${done[k] ? 'done' : ''}" data-transfer="${k}" data-month="${pk}">${done[k] ? '✓ überwiesen' : 'als überwiesen abhaken'}</button>` : '';
     return `<div class="xrow"><div><div class="who"><i class="sq" style="background:var(--${k})"></i>${esc(names()[i])}</div><div class="why num">${why}</div></div>
       <div style="text-align:right"><div class="amt num ${tr < 0 ? 'neg' : ''}">${fmt(tr)}</div>${keepTxt}${tick}</div></div>`;
   }).join('') + (pool
@@ -1296,10 +1319,11 @@ function renderSavings(t) {
 
 function renderSettings(t) {
   const [A, B] = state.people, [nA, nB] = names();
-  setVal('payDay', state.payDay || '');
-  $('payInfo').textContent = state.payDay
-    ? `Ab dem ${state.payDay}. rechnet die App schon mit dem nächsten Monat: Übrig, Überweisungen und Ausgaben. ${planYm() !== ym() ? `Gerade also mit ${monthName(planYm())}.` : `Bis dahin mit ${monthName(ym())}.`} Budgets und Monatsabschluss bleiben beim Kalendermonat.`
-    : 'Kommt das Gehalt am Monatsende für den nächsten Monat, stellt hier den Tag ein. Dann zeigt die App ab diesem Tag schon die Überweisungen für den nächsten Monat.';
+  [A, B].forEach((p, i) => { setVal(i ? 'payB' : 'payA', p.payDay ?? ''); $(i ? 'payBL' : 'payAL').textContent = `Gehalt ${[nA, nB][i]} kommt`; });
+  const pays = [0, 1].map(i => payDate(i, ym())).map((d, i) => d && `${[nA, nB][i]} am ${d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}`).filter(Boolean);
+  $('payInfo').textContent = pays.length
+    ? `Diesen Monat: ${pays.join(', ')}. Ab dem Tag rechnet die App für diese Person schon mit dem nächsten Monat (Überweisung, Übrig, Ausgaben). Fällt der Tag aufs Wochenende oder einen Feiertag, zählt der Bankarbeitstag davor. Budgets und Monatsabschluss bleiben beim Kalendermonat.`
+    : 'Kommt das Gehalt am Monatsende für den nächsten Monat, stellt hier den Tag ein. Dann zeigt die App ab dem Tag schon die Überweisung für den nächsten Monat.';
   setVal('nameA', A.name); setVal('nameB', B.name);
   setVal('incA', A.income || ''); setVal('incB', B.income || '');
   setVal('customPct', state.customPct);
@@ -1407,7 +1431,7 @@ $('expandAll').addEventListener('click', e => {
 $('goals').addEventListener('click', e => { const b = e.target.closest('[data-goal]'); if (b) openGoal(b.dataset.goal); });
 $('flow').addEventListener('click', e => {
   const b = e.target.closest('[data-transfer]'); if (!b) return;
-  const cur = planYm(), k = b.dataset.transfer;
+  const cur = b.dataset.month || planYm(), k = b.dataset.transfer;
   state.transfers[cur] = { ...(state.transfers[cur] || {}), [k]: !(state.transfers[cur] || {})[k] };
   // alte Monate aufräumen
   Object.keys(state.transfers).filter(m => m < addMonths(cur, -12)).forEach(m => delete state.transfers[m]);
@@ -1716,11 +1740,16 @@ function deleteGoal() {
 
 /* =================================================================== Erinnerung (Kalender) */
 $('remDay').innerHTML = Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}">${i + 1}.</option>`).join('');
-$('payDay').innerHTML = '<option value="">Monatsanfang</option>' + Array.from({ length: 30 }, (_, i) => `<option value="${i + 2}">${i + 2}.</option>`).join('');
-$('payDay').addEventListener('change', e => {
-  state.payDay = +e.target.value || null;
-  if (state.payDay) $('remDay').value = String(Math.min(28, state.payDay));
-  Store.saveSettings(); render();
+['payA', 'payB'].forEach((id, i) => {
+  $(id).innerHTML = '<option value="">zum 1. (für den Monat)</option>'
+    + Array.from({ length: 30 }, (_, n) => `<option value="${n + 2}">am ${n + 2}. (für den nächsten)</option>`).join('')
+    + '<option value="last">letzter Bankarbeitstag (für den nächsten)</option>';
+  $(id).addEventListener('change', e => {
+    const v = e.target.value;
+    state.people[i].payDay = v === 'last' ? 'last' : +v || null;
+    if (+v) $('remDay').value = String(Math.min(28, +v));
+    Store.saveSettings(); render();
+  });
 });
 function downloadReminder() {
   const day = +$('remDay').value || 1, now = new Date();

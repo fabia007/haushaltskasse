@@ -484,7 +484,8 @@
       <div class="field"><label for="oAmount">Betrag (€)</label><input class="input num" id="oAmount" type="number" inputmode="decimal" step="0.01" min="0.01" required></div>
       <div class="field"><label for="oMonth">Monat</label><input class="input num" id="oMonth" type="month" placeholder="JJJJ-MM" pattern="[0-9]{4}-[0-9]{2}" required></div>
     </div>
-    <p class="tiny muted" style="margin:-4px 0 14px">Wird in dem Monat vom Sparkonto abgezogen. Prognose und Sparziele rechnen das mit ein.</p>
+    <div class="field"><label>Abbuchung von</label><div class="seg" id="oAcctSeg"></div></div>
+    <p class="tiny muted" style="margin:-4px 0 14px">Prognose und Sparziele rechnen das mit ein. Geht es nicht vom Sparkonto ab, ändert sich in dem Monat auch die Überweisung aufs Gemeinschaftskonto.</p>
     <div class="dlg-actions">
       <button type="button" class="btn danger" id="oDel" onclick="deleteOneoff()">Löschen</button>
       <span class="sp"></span>
@@ -667,6 +668,8 @@ const ymLabel = (k, long) => { const [y, m] = ymParts(k); return new Date(y, m -
 const isActive = (it, k = ym()) => !it.ends || it.ends >= k;
 const activeItems = (k = ym()) => state.items.filter(it => isActive(it, k));
 
+const oAcctLabel = k => ({ save: 'Sparkonto', joint: 'Gemeinschaftskonto', a: 'Konto ' + names()[0], b: 'Konto ' + names()[1] })[k || 'save'];
+
 function totals(k = ym()) {
   const incA = +state.people[0].income || 0, incB = +state.people[1].income || 0;
   const acct = { joint: 0, a: 0, b: 0 }, count = { joint: 0, a: 0, b: 0 }, cats = {};
@@ -676,15 +679,19 @@ function totals(k = ym()) {
     total += m; acct[it.payer] = (acct[it.payer] || 0) + m; count[it.payer]++;
     const c = it.category || 'Sonstiges'; cats[c] = (cats[c] || 0) + m;
   }
-  return { month: k, incA, incB, income: incA + incB, total, left: incA + incB - total, acct, count, cats };
+  // einmalige Ausgaben dieses Monats, die nicht vom Sparkonto abgehen
+  const extraList = (state.savings.oneoffs || []).filter(o => o.month === k && (o.acct || 'save') !== 'save');
+  const extra = { joint: 0, a: 0, b: 0 };
+  extraList.forEach(o => extra[o.acct] += +o.amount || 0);
+  return { month: k, incA, incB, income: incA + incB, total, left: incA + incB - total, acct, count, cats, extra, extraList };
 }
 
 /* Wie viel überweist jeder aufs Gemeinschaftskonto – je nach Aufteilung.
    pool: Gehalt minus eigene Abbuchungen (wie in eurer Excel).
    alle anderen: nur die Kosten des Gemeinschaftskontos werden geteilt, eigene Konten zahlt jeder selbst. */
 function splitFor(mode, t = totals()) {
-  const freeA = t.incA - t.acct.a, freeB = t.incB - t.acct.b;
-  if (mode === 'pool') return { mode, tA: freeA, tB: freeB, keepA: 0, keepB: 0, jointRest: freeA + freeB - t.acct.joint, share: null };
+  const freeA = t.incA - t.acct.a - t.extra.a, freeB = t.incB - t.acct.b - t.extra.b;
+  if (mode === 'pool') return { mode, tA: freeA, tB: freeB, keepA: 0, keepB: 0, jointRest: freeA + freeB - t.acct.joint - t.extra.joint, share: null };
   let s = 0.5;
   if (mode === 'income') s = t.income > 0 ? t.incA / t.income : 0.5;
   if (mode === 'free') { const fa = Math.max(0, freeA), fb = Math.max(0, freeB); s = fa + fb > 0 ? fa / (fa + fb) : 0.5; }
@@ -695,6 +702,7 @@ function splitFor(mode, t = totals()) {
     const m = monthly(it), sa = it.split === 'a' ? 1 : it.split === 'b' ? 0 : s;
     tA += m * sa; tB += m * (1 - sa);
   }
+  tA += t.extra.joint * s; tB += t.extra.joint * (1 - s);
   return { mode, tA, tB, keepA: freeA - tA, keepB: freeB - tB, jointRest: 0, share: s };
 }
 
@@ -725,15 +733,16 @@ function render() {
   // ---- Überweisungen
   $('modeLink').textContent = MODES.find(m => m.v === sp.mode).t;
   $('flow').innerHTML = [0, 1].map(i => {
-    const tr = i ? sp.tB : sp.tA, keep = i ? sp.keepB : sp.keepA, inc = i ? t.incB : t.incA, own = t.acct[i ? 'b' : 'a'];
-    const why = pool ? `${fmt0(inc)} Gehalt − ${fmt0(own)} eigenes Konto`
-      : `${pctFmt(i ? 1 - sp.share : sp.share)} von ${fmt0(t.acct.joint)}`;
+    const tr = i ? sp.tB : sp.tA, keep = i ? sp.keepB : sp.keepA, inc = i ? t.incB : t.incA, own = t.acct[i ? 'b' : 'a'], ex = t.extra[i ? 'b' : 'a'];
+    const why = pool ? `${fmt0(inc)} Gehalt − ${fmt0(own)} eigenes Konto${ex ? ` − ${fmt0(ex)} einmalig` : ''}`
+      : `${pctFmt(i ? 1 - sp.share : sp.share)} von ${fmt0(t.acct.joint + t.extra.joint)}`;
     const keepTxt = pool ? '' : `<div class="keep">bleibt: <span class="${keep < 0 ? 'neg' : ''}">${fmt(keep)}</span></div>`;
     return `<div class="xrow"><div><div class="who"><i class="sq" style="background:var(--${i ? 'b' : 'a'})"></i>${esc(names()[i])}</div><div class="why num">${why}</div></div>
       <div><div class="amt num ${tr < 0 ? 'neg' : ''}">${fmt(tr)}</div>${keepTxt}</div></div>`;
   }).join('') + (pool
-    ? `<div class="xfoot num"><span>Gemeinschaftskonto: ${fmt0(sp.tA + sp.tB)} rein, ${fmt0(t.acct.joint)} raus</span><b class="${sp.jointRest < 0 ? 'neg' : 'pos'}">${sp.jointRest >= 0 ? '+' : ''}${fmt(sp.jointRest)}</b></div>`
-    : `<div class="xfoot num"><span>Gemeinschaftskonto: ${fmt0(t.acct.joint)} rein und raus</span></div>`);
+    ? `<div class="xfoot num"><span>Gemeinschaftskonto: ${fmt0(sp.tA + sp.tB)} rein, ${fmt0(t.acct.joint + t.extra.joint)} raus</span><b class="${sp.jointRest < 0 ? 'neg' : 'pos'}">${sp.jointRest >= 0 ? '+' : ''}${fmt(sp.jointRest)}</b></div>`
+    : `<div class="xfoot num"><span>Gemeinschaftskonto: ${fmt0(t.acct.joint + t.extra.joint)} rein und raus</span></div>`)
+    + (t.extraList.length ? `<div class="xfoot num" style="border-top:0;padding-top:6px"><span>Diesen Monat einmalig: ${t.extraList.map(o => `${esc(o.name)} ${fmt(o.amount)} (${esc(oAcctLabel(o.acct))})`).join(', ')}</span></div>` : '');
 
   // ---- Kategorien
   const catNames = Object.keys(t.cats).sort((x, y) => t.cats[y] - t.cats[x]);
@@ -835,12 +844,12 @@ function renderSavings(t) {
   const cur = ym(), oneoffs = [...s.oneoffs].sort((a, b) => a.month.localeCompare(b.month));
   const upcoming = oneoffs.filter(o => o.month >= cur), past = oneoffs.filter(o => o.month < cur).slice(-3);
   const oRow = (o, isPast) => `<button class="xrow ${isPast ? 'past' : ''}" data-oneoff="${esc(o.id)}" style="width:100%;text-align:left">
-      <div><div class="who">${esc(o.name)}</div><div class="why num">${ymLabel(o.month, true)}${isPast ? ' · vorbei' : o.month === cur ? ' · diesen Monat' : ''}</div></div>
+      <div><div class="who">${esc(o.name)}</div><div class="why num">${ymLabel(o.month, true)}${isPast ? ' · vorbei' : o.month === cur ? ' · diesen Monat' : ''} · ${esc(oAcctLabel(o.acct))}</div></div>
       <div class="amt sm num">−${fmt(o.amount)}</div></button>`;
   $('oneoffs').innerHTML = oneoffs.length
     ? upcoming.map(o => oRow(o, false)).join('') + past.reverse().map(o => oRow(o, true)).join('')
       + (upcoming.length ? `<div class="xfoot num"><span>geplant</span><b>−${fmt(sumOffs(upcoming))}</b></div>` : '')
-    : '<div class="muted small">Nichts geplant. Zum Beispiel Urlaub, Reparatur oder Geschenke, die einmal vom Sparkonto abgehen.</div>';
+    : '<div class="muted small">Nichts geplant. Zum Beispiel Urlaub, Reparatur oder Geschenke, die einmal anfallen.</div>';
 
   $('goals').innerHTML = s.goals.length ? s.goals.map(g => {
     const pct = Math.min(100, bal / g.target * 100), rest = g.target - bal;
@@ -855,7 +864,7 @@ function renderSavings(t) {
     const k = addMonths(startK, i), freed = state.items.filter(it => it.ends && addMonths(it.ends, 1) === k);
     const offs = offsFor(i);
     const ev = (freed.length ? `<span class="ev">+${fmt(freed.reduce((a, it) => a + monthly(it), 0))} · ${esc(freed.map(it => it.name).join(', '))} abbezahlt</span>` : '')
-      + offs.map(o => `<span class="ev out">−${fmt(o.amount)} · ${esc(o.name)}${o.month !== k ? ` (${ymLabel(o.month)})` : ''}</span>`).join('');
+      + offs.map(o => `<span class="ev out">−${fmt(o.amount)} · ${esc(o.name)}${o.month !== k ? ` (${ymLabel(o.month)})` : ''}${(o.acct || 'save') !== 'save' ? ` · ${esc(oAcctLabel(o.acct))}` : ''}</span>`).join('');
     rows += `<tr><td>${ymLabel(k, true)}${ev}</td><td class="${cum[i] < 0 ? 'neg' : ''}">${fmt(cum[i])}</td></tr>`;
   }
   $('proj').innerHTML = rows;
@@ -973,18 +982,24 @@ function deleteItem() {
 }
 
 /* =================================================================== Einmalige Ausgaben */
+let oAcct = 'save';
+function renderOAcct() {
+  $('oAcctSeg').innerHTML = ['save', 'joint', 'a', 'b'].map(k => `<button type="button" data-oa="${k}" class="${oAcct === k ? 'on' : ''}">${esc(k === 'save' ? 'Sparkonto' : k === 'joint' ? 'Gemeinsam' : names()[k === 'a' ? 0 : 1])}</button>`).join('');
+}
+$('oAcctSeg').addEventListener('click', e => { const b = e.target.closest('[data-oa]'); if (b) { oAcct = b.dataset.oa; renderOAcct(); } });
 function openOneoff(id) {
   editingOneoff = id || null;
   const o = state.savings.oneoffs.find(x => x.id === id) || { name: '', amount: '', month: addMonths(ym(), 1) };
   $('oTitle').textContent = id ? 'Einmalige Ausgabe bearbeiten' : 'Einmalige Ausgabe';
   $('oName').value = o.name; $('oAmount').value = o.amount; $('oMonth').value = o.month; $('oDel').hidden = !id;
+  oAcct = o.acct || 'save'; renderOAcct();
   oneoffDlg.showModal();
   if (!id) setTimeout(() => $('oName').focus(), 60);
 }
 $('oneoffForm').addEventListener('submit', e => {
   const month = $('oMonth').value.trim();
   if (!/^\d{4}-\d{2}$/.test(month)) { e.preventDefault(); $('oMonth').focus(); return; }
-  const data = { name: $('oName').value.trim(), amount: parseFloat($('oAmount').value) || 0, month };
+  const data = { name: $('oName').value.trim(), amount: parseFloat($('oAmount').value) || 0, month, acct: oAcct };
   const o = editingOneoff && state.savings.oneoffs.find(x => x.id === editingOneoff);
   if (o) Object.assign(o, data); else state.savings.oneoffs.push({ id: uid(), ...data });
   Store.saveSettings(); render();

@@ -1112,7 +1112,7 @@ function renderItems(t, color) {
   const parts = order.map(c => {
     const list = groups[c].sort((x, y) => monthly(y) - monthly(x));
     const open = expandAll || openCats.has(c);
-    return { w: 1.3 + (open ? list.length : 0), html: `<div class="group ${open ? 'open' : ''}"><button class="group-h" data-cat-toggle="${esc(c)}"><i class="sq" style="background:${color(c) || 'var(--faint)'}"></i>
+    return { html: `<div class="group ${open ? 'open' : ''}"><button class="group-h" data-cat-toggle="${esc(c)}"><i class="sq" style="background:${color(c) || 'var(--faint)'}"></i>
         <span class="gn">${esc(c)}<span class="gc">${list.length}</span></span><span class="gs num">${fmt(list.reduce((s, i) => s + monthly(i), 0))}</span><svg width="14" height="14"><use href="#i-chev"/></svg></button>` +
       (open ? list.map(it => itemRow(it)).join('') : '') + '</div>' };
   });
@@ -1121,9 +1121,10 @@ function renderItems(t, color) {
   if (!parts.length) $('groups').innerHTML = `<div class="group"><div class="empty">${q ? 'Nichts gefunden' : 'Noch keine Ausgaben'}</div></div>`;
   else if (!two) $('groups').innerHTML = parts.map(g => g.html).join('');
   else {
-    // Kategorien auf zwei feste Spalten verteilen – immer in die gerade kürzere
-    const cols = [[], []], h = [0, 0];
-    parts.forEach(g => { const i = h[0] <= h[1] ? 0 : 1; cols[i].push(g.html); h[i] += g.w; });
+    // Kategorien abwechselnd auf zwei feste Spalten verteilen. Die Zuordnung hängt nicht vom Aufklappen ab,
+    // damit nichts springt: Aufgeklappte Kategorien schieben nur die darunter nach unten.
+    const cols = [[], []];
+    parts.forEach((g, i) => cols[i % 2].push(g.html));
     $('groups').innerHTML = cols.map(c => `<div class="gcol">${c.join('')}</div>`).join('');
   }
   const side = (key, title, list, sumTxt, meta) => {

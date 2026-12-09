@@ -370,7 +370,7 @@
     <!-- ================= Übersicht ================= -->
     <section class="view" id="v-home">
       <div class="summary">
-        <div class="lbl">Übrig pro Monat</div>
+        <div class="lbl" id="heroLbl">Übrig pro Monat</div>
         <div class="big num" id="heroBig">0 €</div>
         <div class="sub num"><span id="heroSub"></span> · <button class="link" onclick="startScenario()">Was wäre wenn …</button></div>
         <div class="stack" id="stack"></div>
@@ -385,7 +385,7 @@
         </div>
 
         <div class="card">
-          <div class="card-h"><h2>Aufs Gemeinschaftskonto</h2><button class="link" id="modeLink"></button></div>
+          <div class="card-h"><h2 id="flowTitle">Aufs Gemeinschaftskonto</h2><button class="link" id="modeLink"></button></div>
           <div id="flow"></div>
         </div>
 
@@ -483,6 +483,15 @@
           <div class="field"><label>Wo liegt das Ersparte?</label><div class="seg" id="saveAcctSeg"></div></div>
           <div class="field" id="restWrap"><label>Was jedem am Monatsende übrig bleibt</label><div class="seg" id="restSeg"></div></div>
           <p class="tiny muted" id="saveInfo" style="margin:0"></p>
+        </div>
+
+        <div class="card">
+          <div class="card-h"><h2>Gehaltseingang</h2></div>
+          <div class="inline">
+            <label for="payDay" class="small">Das Gehalt kommt am</label>
+            <select class="input" id="payDay" style="width:auto"></select>
+          </div>
+          <p class="tiny muted" id="payInfo" style="margin:10px 0 0"></p>
         </div>
 
         <div class="card">
@@ -775,7 +784,7 @@ const Store = {
     ends: r.ends || null, starts: r.starts || null, due: r.due || null, day: r.day || null, budget: !!r.budget, reserve: !!r.reserve, pot: r.pot || null }),
   expFromRow: r => ({ id: r.id, item_id: r.item_id, amount: +r.amount, spent_on: r.spent_on, note: r.note || '', created_by: r.created_by || null }),
   settingsOf: s => ({ people: s.people, splitMode: s.splitMode, customPct: s.customPct, savingsAcct: s.savingsAcct, restMode: s.restMode,
-    savings: s.savings, transfers: s.transfers, closings: s.closings }),
+    savings: s.savings, transfers: s.transfers, closings: s.closings, payDay: s.payDay ?? null }),
 
   async loadAll() {
     if (!CLOUD) { state = this.loadLocal(); return; }
@@ -873,6 +882,7 @@ function normalize(s) {
     savings: { ...d.savings, ...(s.savings || {}), goals: s.savings?.goals || [], oneoffs: s.savings?.oneoffs || [] },
     transfers: s.transfers && typeof s.transfers === 'object' ? s.transfers : {},
     closings: s.closings && typeof s.closings === 'object' ? s.closings : {},
+    payDay: +s.payDay >= 2 && +s.payDay <= 31 ? +s.payDay : null,
     items: s.items || [],
     expenses: s.expenses || []
   };
@@ -917,6 +927,14 @@ function ratesLeft(it, k = ym()) {
   return Math.max(0, n);
 }
 const ratesTxt = n => n ? `noch ${n} ${n === 1 ? 'Rate' : 'Raten'}` : 'alles bezahlt';
+
+/* Planmonat: Kommt das Gehalt gegen Monatsende für den nächsten Monat, wird ab dem Gehaltstag mit dem nächsten Monat gerechnet. */
+function planYm() {
+  const d = new Date(), pd = state.payDay;
+  if (!pd) return ym();
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  return d.getDate() >= Math.min(pd, last) ? addMonths(ym(), 1) : ym();
+}
 
 /* Eine Ausgabe läuft vom ersten bis einschließlich zum letzten Monat. */
 const isActive = (it, k = ym()) => (!it.starts || it.starts <= k) && (!it.ends || it.ends >= k);
@@ -1012,8 +1030,10 @@ function rareInfo(it, k = ym()) {
 
 /* ================================================================== Anzeige */
 function render() {
-  const [nA, nB] = names(), cur = ym();
-  const t = totals(), sp = splitFor(state.splitMode, t), pool = sp.mode === 'pool';
+  const [nA, nB] = names(), cur = ym(), plan = planYm(), ahead = plan !== cur;
+  const t = totals(plan), sp = splitFor(state.splitMode, t), pool = sp.mode === 'pool';
+  $('heroLbl').textContent = ahead ? `Übrig im ${monthName(plan)}` : 'Übrig pro Monat';
+  $('flowTitle').textContent = ahead ? `Aufs Gemeinschaftskonto für ${monthName(plan)}` : 'Aufs Gemeinschaftskonto';
 
   // ---- Übrig
   $('heroBig').textContent = fmt(t.left);
@@ -1035,7 +1055,7 @@ function render() {
       <span class="v ${t.left < 0 ? 'neg' : ''}">${fmt(t.left)}</span><span class="s">${fmt0(t.left * 12)} im Jahr</span></div>`;
 
   // ---- Überweisungen (mit Abhaken)
-  const done = state.transfers[cur] || {};
+  const done = state.transfers[plan] || {};
   $('modeLink').textContent = MODES.find(m => m.v === sp.mode).t;
   $('flow').innerHTML = [0, 1].map(i => {
     const k = i ? 'b' : 'a';
@@ -1049,7 +1069,7 @@ function render() {
   }).join('') + (pool
     ? `<div class="xfoot num"><span>Gemeinschaftskonto: ${fmt0(sp.tA + sp.tB)} rein, ${fmt0(t.acct.joint + t.extra.joint)} raus · ${state.savingsAcct === 'joint' ? 'Plus bleibt als Erspartes' : 'Plus geht aufs Sparkonto'}</span><b class="${sp.jointRest < 0 ? 'neg' : 'pos'}">${signed(sp.jointRest)}</b></div>`
     : `<div class="xfoot num"><span>Gemeinschaftskonto: ${fmt0(t.acct.joint + t.extra.joint)} rein und raus${state.restMode === 'save' ? ` · Rest von euch beiden (${fmt0(sp.keepA + sp.keepB)}) geht am Monatsende ${state.savingsAcct === 'joint' ? 'aufs Gemeinschaftskonto' : 'aufs Sparkonto'}` : ''}</span></div>`)
-    + (t.extraList.length ? `<div class="xfoot num" style="border-top:0;padding-top:6px"><span>Diesen Monat einmalig: ${t.extraList.map(o => `${esc(o.name)} ${fmt(o.amount)} (${esc(oAcctLabel(effAcct(o)))})`).join(', ')}</span></div>` : '');
+    + (t.extraList.length ? `<div class="xfoot num" style="border-top:0;padding-top:6px"><span>${ahead ? `Im ${monthName(plan)}` : 'Diesen Monat'} einmalig: ${t.extraList.map(o => `${esc(o.name)} ${fmt(o.amount)} (${esc(oAcctLabel(effAcct(o)))})`).join(', ')}</span></div>` : '');
 
   // ---- Monatsabschluss fällig?
   const prev = addMonths(cur, -1), closeK = !state.closings[prev] ? prev : (new Date().getDate() >= 25 && !state.closings[cur] ? cur : null);
@@ -1135,7 +1155,7 @@ function render() {
 }
 
 function itemRow(it, extraMeta = '') {
-  const [nA, nB] = names(), pool = state.splitMode === 'pool', cur = ym();
+  const [nA, nB] = names(), pool = state.splitMode === 'pool', cur = planYm();
   const who = it.payer === 'joint' ? 'Gemeinsam' : it.payer === 'a' ? nA : nB;
   const parts = [];
   if (!pool && it.payer === 'joint' && (it.split === 'a' || it.split === 'b')) parts.push('nur ' + esc(it.split === 'a' ? nA : nB));
@@ -1155,13 +1175,13 @@ function itemRow(it, extraMeta = '') {
 }
 
 function renderItems(t, color) {
-  const [nA, nB] = names(), cur = ym();
+  const [nA, nB] = names(), cur = planYm();
   const opts = [['all', 'Alle'], ['joint', 'Gemeinsam'], ['a', nA], ['b', nB]];
   $('acctFilter').innerHTML = opts.map(([k, l]) => `<button data-f="${k}" class="${acctFilter === k ? 'on' : ''}">${esc(l)}</button>`).join('');
   const q = query.trim().toLowerCase();
   const match = it => (acctFilter === 'all' || it.payer === acctFilter)
     && (!q || (it.name + ' ' + (it.category || '')).toLowerCase().includes(q));
-  const items = activeItems().filter(match);
+  const items = activeItems(cur).filter(match);
   const planned = state.items.filter(it => it.starts && it.starts > cur && match(it)).sort((x, y) => x.starts.localeCompare(y.starts));
   const paid = state.items.filter(it => it.ends && it.ends < cur && match(it)).sort((x, y) => y.ends.localeCompare(x.ends));
   const sum = items.reduce((s, it) => s + costIn(it, cur), 0);
@@ -1276,6 +1296,10 @@ function renderSavings(t) {
 
 function renderSettings(t) {
   const [A, B] = state.people, [nA, nB] = names();
+  setVal('payDay', state.payDay || '');
+  $('payInfo').textContent = state.payDay
+    ? `Ab dem ${state.payDay}. rechnet die App schon mit dem nächsten Monat: Übrig, Überweisungen und Ausgaben. ${planYm() !== ym() ? `Gerade also mit ${monthName(planYm())}.` : `Bis dahin mit ${monthName(ym())}.`} Budgets und Monatsabschluss bleiben beim Kalendermonat.`
+    : 'Kommt das Gehalt am Monatsende für den nächsten Monat, stellt hier den Tag ein. Dann zeigt die App ab diesem Tag schon die Überweisungen für den nächsten Monat.';
   setVal('nameA', A.name); setVal('nameB', B.name);
   setVal('incA', A.income || ''); setVal('incB', B.income || '');
   setVal('customPct', state.customPct);
@@ -1383,7 +1407,7 @@ $('expandAll').addEventListener('click', e => {
 $('goals').addEventListener('click', e => { const b = e.target.closest('[data-goal]'); if (b) openGoal(b.dataset.goal); });
 $('flow').addEventListener('click', e => {
   const b = e.target.closest('[data-transfer]'); if (!b) return;
-  const cur = ym(), k = b.dataset.transfer;
+  const cur = planYm(), k = b.dataset.transfer;
   state.transfers[cur] = { ...(state.transfers[cur] || {}), [k]: !(state.transfers[cur] || {})[k] };
   // alte Monate aufräumen
   Object.keys(state.transfers).filter(m => m < addMonths(cur, -12)).forEach(m => delete state.transfers[m]);
@@ -1692,12 +1716,18 @@ function deleteGoal() {
 
 /* =================================================================== Erinnerung (Kalender) */
 $('remDay').innerHTML = Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}">${i + 1}.</option>`).join('');
+$('payDay').innerHTML = '<option value="">Monatsanfang</option>' + Array.from({ length: 30 }, (_, i) => `<option value="${i + 2}">${i + 2}.</option>`).join('');
+$('payDay').addEventListener('change', e => {
+  state.payDay = +e.target.value || null;
+  if (state.payDay) $('remDay').value = String(Math.min(28, state.payDay));
+  Store.saveSettings(); render();
+});
 function downloadReminder() {
   const day = +$('remDay').value || 1, now = new Date();
   let start = new Date(now.getFullYear(), now.getMonth(), day);
   if (start < new Date(now.getFullYear(), now.getMonth(), now.getDate())) start = new Date(now.getFullYear(), now.getMonth() + 1, day);
   const d8 = d => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-  const sp = splitFor(state.splitMode), [nA, nB] = names();
+  const sp = splitFor(state.splitMode, totals(planYm())), [nA, nB] = names();
   const icsEsc = s => String(s).replace(/\\/g, '\\\\').replace(/[,;]/g, m => '\\' + m).replace(/\n/g, '\\n');
   const desc = icsEsc(`Aufs Gemeinschaftskonto: ${nA} ${fmt(sp.tA)}, ${nB} ${fmt(sp.tB)} (Stand ${now.toLocaleDateString('de-DE')}).\nAktuelle Beträge und Abhaken: ${location.origin}`);
   const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Haushaltskasse//DE', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',

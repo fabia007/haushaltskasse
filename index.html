@@ -158,6 +158,8 @@
   #paid .row .n { color: var(--muted); }
   .xrow .amt.sm { font-size: 17px; }
   table.proj .ev { display: block; font-size: 12px; color: var(--pos); }
+  table.proj .ev.out { color: var(--neg); }
+  .xrow.past { opacity: .55; }
   .empty { text-align: center; color: var(--muted); padding: 28px 16px; font-size: 14px; }
 
   /* ---------- Sparen */
@@ -365,14 +367,23 @@
         <div class="stats num" id="ptiles"></div>
       </div>
 
+      <div class="col">
+      <div class="card">
+        <div class="card-h"><h2>Einmalige Ausgaben</h2><button class="link" onclick="openOneoff()">Hinzufügen</button></div>
+        <div id="oneoffs"></div>
+      </div>
+
       <div class="card">
         <div class="card-h"><h2>Sparziele</h2><button class="link" onclick="openGoal()">Ziel hinzufügen</button></div>
         <div id="goals"></div>
       </div>
+      </div>
 
+      <div class="col">
       <div class="card">
-        <div class="card-h"><h2>Prognose</h2><span class="aside">bei gleichbleibenden Kosten</span></div>
+        <div class="card-h"><h2>Prognose</h2><span class="aside">Sparkonto am Monatsende</span></div>
         <table class="proj num" id="proj"></table>
+      </div>
       </div>
     </section>
 
@@ -464,6 +475,25 @@
   </form>
 </dialog>
 
+<!-- Einmalige Ausgabe -->
+<dialog id="oneoffDlg">
+  <form method="dialog" id="oneoffForm">
+    <h3 id="oTitle">Einmalige Ausgabe</h3>
+    <div class="field"><label for="oName">Wofür?</label><input class="input" id="oName" required placeholder="z. B. Urlaub, Reparatur, Geschenk"></div>
+    <div class="grid2">
+      <div class="field"><label for="oAmount">Betrag (€)</label><input class="input num" id="oAmount" type="number" inputmode="decimal" step="0.01" min="0.01" required></div>
+      <div class="field"><label for="oMonth">Monat</label><input class="input num" id="oMonth" type="month" placeholder="JJJJ-MM" pattern="[0-9]{4}-[0-9]{2}" required></div>
+    </div>
+    <p class="tiny muted" style="margin:-4px 0 14px">Wird in dem Monat vom Sparkonto abgezogen. Prognose und Sparziele rechnen das mit ein.</p>
+    <div class="dlg-actions">
+      <button type="button" class="btn danger" id="oDel" onclick="deleteOneoff()">Löschen</button>
+      <span class="sp"></span>
+      <button type="button" class="btn" onclick="oneoffDlg.close()">Abbrechen</button>
+      <button type="submit" class="btn primary">Speichern</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- Sparziel -->
 <dialog id="goalDlg">
   <form method="dialog" id="goalForm">
@@ -500,19 +530,19 @@ const MODES = [
 ];
 const $ = id => document.getElementById(id);
 const WIDE = matchMedia('(min-width: 900px)');
-const dlg = $('dlg'), goalDlg = $('goalDlg');
+const dlg = $('dlg'), goalDlg = $('goalDlg'), oneoffDlg = $('oneoffDlg');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 const defaultSettings = () => ({
   people: [{ name: 'Person A', income: 0 }, { name: 'Person B', income: 0 }],
   splitMode: 'pool',
   customPct: 50,
-  savings: { balance: 0, asOf: null, goals: [] }
+  savings: { balance: 0, asOf: null, goals: [], oneoffs: [] }
 });
 
 let state = { ...defaultSettings(), items: [] };
 let view = 'home', acctFilter = 'all', query = '', openCats = new Set();
-let editingId = null, editingGoal = null, fPayer = 'joint';
+let editingId = null, editingGoal = null, editingOneoff = null, fPayer = 'joint';
 let sb = null, channel = null, lastSync = null, paidOpen = false;
 
 /* 30 Tage angemeldet bleiben: Sitzung liegt dann in localStorage (bleibt nach Schließen),
@@ -613,7 +643,7 @@ function normalize(s) {
     people: Array.isArray(s.people) && s.people.length === 2 ? s.people : d.people,
     splitMode: MODES.some(m => m.v === s.splitMode) ? s.splitMode : d.splitMode,
     customPct: s.customPct ?? d.customPct,
-    savings: { ...d.savings, ...(s.savings || {}), goals: s.savings?.goals || [] },
+    savings: { ...d.savings, ...(s.savings || {}), goals: s.savings?.goals || [], oneoffs: s.savings?.oneoffs || [] },
     items: s.items || []
   };
 }
@@ -790,14 +820,27 @@ function renderSavings(t) {
   const s = state.savings, monthlySave = t.left, bal = +s.balance || 0;
   // Kontostand Monat für Monat – mit den Kosten, die in dem Monat wirklich noch laufen
   const startK = s.asOf ? s.asOf.slice(0, 7) : ym();
-  const cum = [bal], lefts = [];
-  for (let i = 1; i <= 120; i++) { const l = totals(addMonths(startK, i)).left; lefts.push(l); cum.push(cum[i - 1] + l); }
-  const year = lefts.slice(0, 12).reduce((a, b) => a + b, 0);
+  // Einmalige Ausgaben: im ersten Prognosemonat auch die aus dem Monat des Kontostands (noch nicht abgebucht)
+  const offsFor = i => { const k = addMonths(startK, i); return s.oneoffs.filter(o => o.month === k || (i === 1 && o.month === startK)); };
+  const sumOffs = list => list.reduce((a, o) => a + (+o.amount || 0), 0);
+  const cum = [bal];
+  for (let i = 1; i <= 120; i++) cum.push(cum[i - 1] + totals(addMonths(startK, i)).left - sumOffs(offsFor(i)));
+  const year = cum[12] - bal;
   setVal('balance', s.balance ?? ''); fitBalance();
   $('balanceAsOf').textContent = s.asOf ? `Stand vom ${new Date(s.asOf).toLocaleDateString('de-DE')}` : 'Aktuellen Stand eintragen';
   $('ptiles').innerHTML = `<div><span>pro Monat</span><b class="${monthlySave < 0 ? 'neg' : 'pos'}">${monthlySave >= 0 ? '+' : ''}${fmt(monthlySave)}</b></div>
-    <div><span>nächste 12 Monate</span><b>${fmt(year)}</b></div>`
+    <div><span>nächste 12 Monate</span><b class="${year < 0 ? 'neg' : ''}">${year >= 0 ? '+' : ''}${fmt(year)}</b></div>`
     + [3, 6, 12].map(n => `<div><span>in ${n} Monaten</span><b>${fmt0(cum[n])}</b></div>`).join('');
+
+  const cur = ym(), oneoffs = [...s.oneoffs].sort((a, b) => a.month.localeCompare(b.month));
+  const upcoming = oneoffs.filter(o => o.month >= cur), past = oneoffs.filter(o => o.month < cur).slice(-3);
+  const oRow = (o, isPast) => `<button class="xrow ${isPast ? 'past' : ''}" data-oneoff="${esc(o.id)}" style="width:100%;text-align:left">
+      <div><div class="who">${esc(o.name)}</div><div class="why num">${ymLabel(o.month, true)}${isPast ? ' · vorbei' : o.month === cur ? ' · diesen Monat' : ''}</div></div>
+      <div class="amt sm num">−${fmt(o.amount)}</div></button>`;
+  $('oneoffs').innerHTML = oneoffs.length
+    ? upcoming.map(o => oRow(o, false)).join('') + past.reverse().map(o => oRow(o, true)).join('')
+      + (upcoming.length ? `<div class="xfoot num"><span>geplant</span><b>−${fmt(sumOffs(upcoming))}</b></div>` : '')
+    : '<div class="muted small">Nichts geplant. Zum Beispiel Urlaub, Reparatur oder Geschenke, die einmal vom Sparkonto abgehen.</div>';
 
   $('goals').innerHTML = s.goals.length ? s.goals.map(g => {
     const pct = Math.min(100, bal / g.target * 100), rest = g.target - bal;
@@ -810,8 +853,10 @@ function renderSavings(t) {
   let rows = '';
   for (let i = 1; i <= 12; i++) {
     const k = addMonths(startK, i), freed = state.items.filter(it => it.ends && addMonths(it.ends, 1) === k);
-    const ev = freed.length ? `<span class="ev">+${fmt(freed.reduce((a, it) => a + monthly(it), 0))} · ${esc(freed.map(it => it.name).join(', '))} abbezahlt</span>` : '';
-    rows += `<tr><td>${ymLabel(k, true)}${ev}</td><td>${fmt(cum[i])}</td></tr>`;
+    const offs = offsFor(i);
+    const ev = (freed.length ? `<span class="ev">+${fmt(freed.reduce((a, it) => a + monthly(it), 0))} · ${esc(freed.map(it => it.name).join(', '))} abbezahlt</span>` : '')
+      + offs.map(o => `<span class="ev out">−${fmt(o.amount)} · ${esc(o.name)}${o.month !== k ? ` (${ymLabel(o.month)})` : ''}</span>`).join('');
+    rows += `<tr><td>${ymLabel(k, true)}${ev}</td><td class="${cum[i] < 0 ? 'neg' : ''}">${fmt(cum[i])}</td></tr>`;
   }
   $('proj').innerHTML = rows;
 }
@@ -927,6 +972,30 @@ function deleteItem() {
   render(); dlg.close(); Store.removeItem(id);
 }
 
+/* =================================================================== Einmalige Ausgaben */
+function openOneoff(id) {
+  editingOneoff = id || null;
+  const o = state.savings.oneoffs.find(x => x.id === id) || { name: '', amount: '', month: addMonths(ym(), 1) };
+  $('oTitle').textContent = id ? 'Einmalige Ausgabe bearbeiten' : 'Einmalige Ausgabe';
+  $('oName').value = o.name; $('oAmount').value = o.amount; $('oMonth').value = o.month; $('oDel').hidden = !id;
+  oneoffDlg.showModal();
+  if (!id) setTimeout(() => $('oName').focus(), 60);
+}
+$('oneoffForm').addEventListener('submit', e => {
+  const month = $('oMonth').value.trim();
+  if (!/^\d{4}-\d{2}$/.test(month)) { e.preventDefault(); $('oMonth').focus(); return; }
+  const data = { name: $('oName').value.trim(), amount: parseFloat($('oAmount').value) || 0, month };
+  const o = editingOneoff && state.savings.oneoffs.find(x => x.id === editingOneoff);
+  if (o) Object.assign(o, data); else state.savings.oneoffs.push({ id: uid(), ...data });
+  Store.saveSettings(); render();
+});
+function deleteOneoff() {
+  if (!confirm('Einmalige Ausgabe löschen?')) return;
+  state.savings.oneoffs = state.savings.oneoffs.filter(x => x.id !== editingOneoff);
+  oneoffDlg.close(); Store.saveSettings(); render();
+}
+$('oneoffs').addEventListener('click', e => { const b = e.target.closest('[data-oneoff]'); if (b) openOneoff(b.dataset.oneoff); });
+
 /* =================================================================== Sparziele */
 function openGoal(id) {
   editingGoal = id || null;
@@ -1021,7 +1090,7 @@ async function logout() {
   await sb.auth.signOut(); setRemember(false); state = { ...defaultSettings(), items: [] }; show('login');
 }
 document.addEventListener('visibilitychange', () => {
-  if (CLOUD && document.visibilityState === 'visible' && !$('app').hidden && !dlg.open && !goalDlg.open)
+  if (CLOUD && document.visibilityState === 'visible' && !$('app').hidden && !dlg.open && !goalDlg.open && !oneoffDlg.open)
     Store.loadAll().then(render).catch(fail);
 });
 

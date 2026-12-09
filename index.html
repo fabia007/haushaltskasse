@@ -989,7 +989,9 @@ function potBalance(it, k = ym()) {   // Stand am Ende von Monat k (für den lau
   return (+it.pot.start || 0) + monthly(it) * months - spent;
 }
 const potItems = () => state.items.filter(it => it.pot && (!it.starts || it.starts <= ym()));
-const potsTotal = (k = ym()) => potItems().reduce((a, it) => a + potBalance(it, k), 0);
+/* Nur Rücklagen auf dem Gemeinschaftskonto werden vom Kontostand abgezogen; die anderen liegen auf den eigenen Konten. */
+const jointPots = () => potItems().filter(it => it.payer === 'joint');
+const potsTotal = (k = ym()) => jointPots().reduce((a, it) => a + potBalance(it, k), 0);
 
 /* Budgets: was ist in einem Monat schon ausgegeben? */
 const spentIn = (itemId, k) => state.expenses.filter(e => e.item_id === itemId && String(e.spent_on).slice(0, 7) === k).reduce((a, e) => a + (+e.amount || 0), 0);
@@ -1071,17 +1073,18 @@ function render() {
   // ---- Rücklagen
   const pots = potItems();
   $('potCard').hidden = !pots.length;
-  $('potAside').textContent = pots.length > 1 ? `zusammen ${fmt(potsTotal())}` : pots.length ? `+${fmt(monthly(pots[0]))} / Monat` : '';
+  $('potAside').textContent = pots.length > 1 ? `zusammen ${fmt(pots.reduce((a, it) => a + potBalance(it), 0))}` : pots.length ? `+${fmt(monthly(pots[0]))} / Monat` : '';
   $('pots').innerHTML = pots.map(it => {
     const bal = potBalance(it), goal = +it.pot.goal || 0;
     const left = goal ? Math.ceil(Math.max(0, goal - bal) / (monthly(it) || 1)) : 0;
     const why = bal < 0 ? `<span class="neg">${fmt(-bal)} im Minus</span> · +${fmt(monthly(it))} / Monat`
       : goal ? (bal >= goal ? `<span class="pos">Ziel erreicht</span> · +${fmt(monthly(it))} / Monat` : `noch ${fmt(goal - bal)} bis zum Ziel${monthly(it) > 0 ? ` · ca. ${left} ${left === 1 ? 'Monat' : 'Monate'}` : ''}`)
       : `+${fmt(monthly(it))} / Monat`;
+    const acct = it.payer === 'joint' ? '' : `<span style="color:${acctColor(it.payer)}">Konto ${esc(personName(it.payer))}</span> · `;
     return `<div class="brow"><button class="bmain" data-budget="${esc(it.id)}">
         <span class="top"><b>${esc(it.name)}</b><span class="num ${bal < 0 ? 'neg' : ''}">${fmt(bal)}${goal ? ` <span class="muted">von ${fmt0(goal)}</span>` : ''}</span></span>
         ${goal ? `<span class="track pot"><div style="width:${Math.max(0, Math.min(100, bal / goal * 100))}%"></div></span>` : ''}
-        <span class="why num">${why}</span>
+        <span class="why num">${acct}${why}</span>
       </button><button class="iconbtn" data-add-exp="${esc(it.id)}" aria-label="Kauf eintragen"><svg width="16" height="16"><use href="#i-plus"/></svg></button></div>`;
   }).join('');
 
@@ -1213,7 +1216,7 @@ function renderSavings(t) {
   const year = cum[12] - bal;
   setVal('balance', s.balance ?? ''); fitBalance();
   $('balanceAsOf').textContent = (s.asOf ? `Stand vom ${new Date(s.asOf).toLocaleDateString('de-DE')}` : 'Aktuellen Stand eintragen')
-    + (potItems().length ? ` · ohne Rücklagen (${fmt(potsTotal())})` : '');
+    + (jointPots().length ? ` · ohne Rücklagen (${fmt(potsTotal())})` : '');
   $('ptiles').innerHTML = `<div><span>pro Monat</span><b class="${monthlySave < 0 ? 'neg' : 'pos'}">${signed(monthlySave)}</b></div>
     <div><span>nächste 12 Monate</span><b class="${year < 0 ? 'neg' : ''}">${signed(year)}</b></div>`
     + [3, 6, 12].map(n => `<div><span>in ${n} Monaten</span><b>${fmt0(cum[n])}</b></div>`).join('');
@@ -1588,8 +1591,8 @@ function renderCloseInfo() {
   $('cInfo').textContent = `Geplant für ${ymLabel(k, true)}: ${signed(plan)} ${state.savingsAcct === 'joint' ? 'auf dem Gemeinschaftskonto' : 'auf dem Sparkonto'}.`
     + (Math.abs(bd) >= 0.01 ? ` Budgets: ${bd >= 0 ? fmt(bd) + ' weniger' : fmt(-bd) + ' mehr'} ausgegeben als eingeplant.` : '')
     + (p ? ` Vormonat: ${fmt((+p.joint || 0) + (state.savingsAcct === 'save' ? (+p.save || 0) : 0))}.` : '')
-    + (potItems().length ? ` Davon Rücklagen: ${fmt(potsTotal(k))}, sie werden abgezogen.` : '')
-    + (state.savingsAcct === 'joint' ? ` Der Stand${potItems().length ? ' ohne Rücklagen' : ''} wird auch als Erspartes übernommen.` : '');
+    + (jointPots().length ? ` Davon Rücklagen: ${fmt(potsTotal(k))}, sie werden abgezogen.` : '')
+    + (state.savingsAcct === 'joint' ? ` Der Stand${jointPots().length ? ' ohne Rücklagen' : ''} wird auch als Erspartes übernommen.` : '');
 }
 $('cMonth').addEventListener('input', renderCloseInfo);
 $('closeForm').addEventListener('submit', e => {

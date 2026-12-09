@@ -244,6 +244,14 @@
   dialog form { padding: 22px; }
   dialog h3 { margin: 0 0 18px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
   .dlg-actions { display: flex; gap: 8px; margin-top: 8px; }
+  .card.pay { border-color: var(--text); }
+  .payrow { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+  .payrow:first-child { border-top: 0; padding-top: 0; }
+  .payrow .amt { font-size: 22px; font-weight: 600; letter-spacing: -.03em; }
+  .xrow .keep.soon { color: var(--neg); font-weight: 500; }
+  .rv { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+  .rv:first-child { border-top: 0; padding-top: 0; }
+  .rv .top { display: flex; justify-content: space-between; gap: 10px; font-weight: 500; }
   dialog.wide { width: min(780px, 100vw); }
   .btx { width: 100%; border-collapse: collapse; font-size: 13px; }
   .btx td { padding: 7px 6px 7px 0; border-top: 1px solid var(--line); vertical-align: middle; }
@@ -400,6 +408,11 @@
       </div>
 
       <div class="col">
+        <div class="card pay" id="payCard" hidden>
+          <div class="card-h"><h2 id="payTitle">Heute überweisen</h2></div>
+          <div id="payRows"></div>
+        </div>
+
         <div class="card" id="closeCard" hidden>
           <div class="card-h"><h2 id="closeTitle">Monat abschließen</h2><button class="link" id="closeLater">Später</button></div>
           <p class="small muted" style="margin:0 0 14px">Tragt den Kontostand vom Gemeinschaftskonto am Monatsende ein. Dann seht ihr, ob ihr nach Plan liegt.</p>
@@ -423,6 +436,11 @@
           <div id="pots"></div>
         </div>
 
+        <div class="card" id="subCard" hidden>
+          <div class="card-h"><h2>Abos & Verträge</h2><span class="aside num" id="subAside"></span></div>
+          <div id="subs"></div>
+        </div>
+
         <div class="card" id="rareCard" hidden>
           <div class="card-h"><h2>Seltene Zahlungen</h2><span class="aside num" id="rareAside"></span></div>
           <div id="rare"></div>
@@ -431,6 +449,7 @@
         <div class="card" id="endingCard" hidden>
           <div class="card-h"><h2>Raten mit Enddatum</h2><span class="aside num" id="endingAside"></span></div>
           <div id="ending"></div>
+          <div id="debtFree"></div>
         </div>
 
         <div class="card">
@@ -470,6 +489,11 @@
         <div class="card">
           <div class="card-h"><h2>Monatsabschlüsse</h2><button class="link" onclick="openClose()">Monat abschließen</button></div>
           <div id="closings"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-h"><h2>Rückblick: Plan und echt</h2><span class="aside">letzte 6 Monate</span></div>
+          <div id="review"></div>
         </div>
 
         <div class="card">
@@ -621,6 +645,14 @@
     <div class="grid2" id="fPotWrap">
       <div class="field"><label for="fPotNow">Stand heute (€)</label><input class="input num" id="fPotNow" type="number" inputmode="decimal" step="0.01" placeholder="0"></div>
       <div class="field"><label for="fPotGoal">Ziel (€, optional)</label><input class="input num" id="fPotGoal" type="number" inputmode="decimal" step="0.01" min="0" placeholder="z. B. 2500"></div>
+    </div>
+    <label class="chk field" id="fSubWrap"><input type="checkbox" id="fSub"><span>Abo oder Vertrag mit Kündigungsfrist<br><span class="tiny muted">Die Übersicht zeigt, bis wann ihr kündigen könnt, und warnt rechtzeitig.</span></span></label>
+    <div id="fSubFields">
+      <div class="grid2">
+        <div class="field"><label for="fSubUntil">Verlängert sich am</label><input class="input num" id="fSubUntil" type="date"></div>
+        <div class="field"><label for="fSubTerm">um</label><select class="input" id="fSubTerm"><option value="1">1 Monat</option><option value="3">3 Monate</option><option value="6">6 Monate</option><option value="12">12 Monate</option><option value="24">24 Monate</option></select></div>
+      </div>
+      <div class="field"><label for="fSubNotice">Kündigungsfrist</label><select class="input" id="fSubNotice"><option value="0">jederzeit kündbar</option><option value="7d">1 Woche</option><option value="14d">2 Wochen</option><option value="1m">1 Monat</option><option value="3m">3 Monate</option></select></div>
     </div>
     <label class="chk field" id="fBudgetWrap"><input type="checkbox" id="fBudget"><span>Als Budget führen<br><span class="tiny muted">Für Einkauf, Sprit und Ähnliches: Ihr tragt ein, was ihr ausgebt, und seht, wie viel noch übrig ist.</span></span></label>
     <div class="field" id="fSplitWrap"><label for="fSplit">Wer trägt die Kosten?</label>
@@ -814,9 +846,9 @@ const Store = {
   saveLocal() { try { localStorage.setItem(LOCAL_KEY, JSON.stringify(state)); } catch (e) { console.warn(e); } },
   toRow: it => ({ id: it.id, name: it.name, amount: +it.amount || 0, months: +it.interval || 1, category: it.category || null,
     payer: it.payer, split: it.split || 'default', ends: it.ends || null, starts: it.starts || null, due: it.due || null, day: it.day || null,
-    budget: !!it.budget, reserve: !!it.reserve, pot: it.pot || null, updated_at: new Date().toISOString() }),
+    budget: !!it.budget, reserve: !!it.reserve, pot: it.pot || null, sub: it.sub || null, updated_at: new Date().toISOString() }),
   fromRow: r => ({ id: r.id, name: r.name, amount: +r.amount, interval: +r.months, category: r.category || '', payer: r.payer, split: r.split,
-    ends: r.ends || null, starts: r.starts || null, due: r.due || null, day: r.day || null, budget: !!r.budget, reserve: !!r.reserve, pot: r.pot || null }),
+    ends: r.ends || null, starts: r.starts || null, due: r.due || null, day: r.day || null, budget: !!r.budget, reserve: !!r.reserve, pot: r.pot || null, sub: r.sub || null }),
   expFromRow: r => ({ id: r.id, item_id: r.item_id, amount: +r.amount, spent_on: r.spent_on, note: r.note || '', created_by: r.created_by || null }),
   settingsOf: s => ({ people: s.people, splitMode: s.splitMode, customPct: s.customPct, savingsAcct: s.savingsAcct, restMode: s.restMode,
     savings: s.savings, transfers: s.transfers, closings: s.closings, rules: s.rules, acctMap: s.acctMap }),
@@ -1084,6 +1116,20 @@ const potItems = () => state.items.filter(it => it.pot && (!it.starts || it.star
 const jointPots = () => potItems().filter(it => it.payer === 'joint');
 const potsTotal = (k = ym()) => jointPots().reduce((a, it) => a + potBalance(it, k), 0);
 
+/* Abos: nächste Verlängerung und letzter Tag zum Kündigen. sub = { until: 'JJJJ-MM-TT', term: Monate, notice: '0'|'7d'|'14d'|'1m'|'3m' } */
+function subInfo(it) {
+  const sb = it.sub; if (!sb) return null;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  if (!sb.until) return { renew: null, deadline: null, free: sb.notice === '0' };
+  const r = new Date(sb.until + 'T00:00'), term = +sb.term || 12;
+  while (r < today) r.setMonth(r.getMonth() + term);
+  const d = new Date(r), n = String(sb.notice || '0');
+  if (n.endsWith('d')) d.setDate(d.getDate() - parseInt(n)); else if (n.endsWith('m')) d.setMonth(d.getMonth() - parseInt(n));
+  // Ist die Frist für diese Verlängerung schon vorbei, zählt die nächste.
+  if (n !== '0' && d < today) { r.setMonth(r.getMonth() + term); return subInfo({ sub: { ...sb, until: `${r.getFullYear()}-${String(r.getMonth() + 1).padStart(2, '0')}-${String(r.getDate()).padStart(2, '0')}` } }); }
+  return { renew: r, deadline: n === '0' ? null : d, free: n === '0', days: n === '0' ? null : Math.round((d - today) / 864e5) };
+}
+
 /* Budgets: was ist in einem Monat schon ausgegeben? */
 const spentIn = (itemId, k) => state.expenses.filter(e => e.item_id === itemId && String(e.spent_on).slice(0, 7) === k).reduce((a, e) => a + (+e.amount || 0), 0);
 function budgetDiff(k) {   // positiv = weniger ausgegeben als eingeplant
@@ -1150,6 +1196,20 @@ function render() {
       + (ft.extraList.length ? `<div class="xfoot num" style="border-top:0;padding-top:6px"><span>Im ${monthName(fk)} einmalig: ${ft.extraList.map(o => `${esc(o.name)} ${fmt(o.amount)} (${esc(oAcctLabel(effAcct(o)))})`).join(', ')}</span></div>` : '');
   })();
 
+  // ---- Hinweis am Gehaltstag: bis abgehakt ist
+  {
+    const due = [0, 1].map(i => {
+      const k = i ? 'b' : 'a', n = nx[i], psp = splitFor(state.splitMode, totals(n.month)), tr = i ? psp.tB : psp.tA;
+      return { i, k, ...n, tr, open: tr > 0 && n.date <= today0 && !(state.transfers[n.month] || {})[k] };
+    }).filter(x => x.open);
+    $('payCard').hidden = !due.length || !!scenario;
+    $('payTitle').textContent = due.every(x => x.date.getTime() === today0.getTime()) ? 'Heute überweisen' : 'Überweisung offen';
+    $('payRows').innerHTML = due.map(x => `<div class="payrow"><div><div class="who"><i class="sq" style="background:var(--${x.k})"></i> <b>${esc(names()[x.i])}</b></div>
+        <div class="small muted">aufs Gemeinschaftskonto · für ${monthName(x.month)}${x.date < today0 ? ` · seit ${dLong(x.date)}` : ''}</div>
+        <button class="tbtn" data-transfer="${x.k}" data-month="${x.month}">erledigt, abhaken</button></div>
+      <div class="amt num">${fmt(x.tr)}</div></div>`).join('');
+  }
+
   // ---- Monatsabschluss fällig?
   const prev = addMonths(cur, -1), closeK = !state.closings[prev] ? prev : (new Date().getDate() >= 25 && !state.closings[cur] ? cur : null);
   $('closeCard').hidden = !closeK || safe(() => sessionStorage.getItem('hk.closeLater')) === closeK || !!scenario;
@@ -1205,10 +1265,33 @@ function render() {
       <div>${!r ? '' : lump(it) ? `<div class="amt sm num">${fmt(it.amount)}</div><div class="keep">${inTxt(r.months)}</div>`
         : `<div class="amt sm num">${fmt(r.saved)}</div><div class="keep">von ${fmt(it.amount)} angespart</div>`}</div></button>`).join('');
 
+  // ---- Abos & Verträge
+  const subs = activeItems().filter(it => it.sub).map(it => ({ it, s: subInfo(it) }))
+    .sort((x, y) => (x.s.deadline ? x.s.deadline.getTime() : 9e15) - (y.s.deadline ? y.s.deadline.getTime() : 9e15));
+  $('subCard').hidden = !subs.length;
+  const subSum = subs.reduce((a, x) => a + monthly(x.it), 0);
+  $('subAside').textContent = subs.length ? `${fmt(subSum)} / Monat · ${fmt0(subSum * 12)} im Jahr` : '';
+  const dShort = d => d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' });
+  $('subs').innerHTML = subs.map(({ it, s: si }) => {
+    const soon = si.days !== null && si.days !== undefined && si.days <= 30;
+    const when = si.free ? 'jederzeit kündbar' : si.deadline ? `kündbar bis ${dShort(si.deadline)}` : 'Verlängerung eintragen';
+    const renew = si.renew ? ` · verlängert sich am ${dShort(si.renew)}` : '';
+    return `<button class="xrow" data-id="${esc(it.id)}" style="width:100%;text-align:left"><div><div class="who">${esc(it.name)}</div>
+      <div class="why num">${when}${renew}</div></div>
+      <div><div class="amt sm num">${fmt(monthly(it))}</div><div class="keep ${soon ? 'soon' : ''}">${soon ? (si.days <= 0 ? 'heute letzter Tag' : `noch ${si.days} ${si.days === 1 ? 'Tag' : 'Tage'}`) : `${fmt0(monthly(it) * 12)} im Jahr`}</div></div></button>`;
+  }).join('');
+
   // ---- Raten mit Enddatum
   const ending = state.items.filter(it => it.ends && it.ends >= cur && isActive(it)).sort((x, y) => x.ends.localeCompare(y.ends));
   $('endingCard').hidden = !ending.length;
-  $('endingAside').textContent = ending.length ? `zusammen ${fmt(ending.reduce((s, it) => s + monthly(it), 0))} / Monat` : '';
+  const debtRest = ending.reduce((a, it) => a + monthly(it) * (ratesLeft(it) || 0), 0);
+  $('endingAside').textContent = ending.length ? `${fmt(ending.reduce((s, it) => s + monthly(it), 0))} / Monat · noch ca. ${fmt0(debtRest)} offen` : '';
+  // Wann wird wie viel frei? Nach Jahren gruppiert, dazu der Tag, ab dem alles abbezahlt ist.
+  const byYear = {};
+  ending.forEach(it => { const y = addMonths(it.ends, 1).slice(0, 4); (byYear[y] ||= []).push(it); });
+  const lastEnd = ending.map(it => it.ends).sort().pop();
+  $('debtFree').innerHTML = ending.length ? Object.keys(byYear).sort().map(y => `<div class="xfoot num" style="${y === Object.keys(byYear).sort()[0] ? '' : 'border-top:0;padding-top:4px'}"><span>${y}: ${byYear[y].map(it => esc(it.name)).join(', ')}</span><b class="pos">+${fmt(byYear[y].reduce((a, it) => a + monthly(it), 0))}</b></div>`).join('')
+    + `<div class="xfoot num" style="border-top:0;padding-top:8px"><span><b>Alle Raten abbezahlt ab ${ymLabel(addMonths(lastEnd, 1), true)}</b></span><b class="pos">+${fmt(ending.reduce((a, it) => a + monthly(it), 0))} / Monat</b></div>` : '';
   $('ending').innerHTML = ending.map(it => {
     const n = ratesLeft(it);
     return `<button class="xrow" data-id="${esc(it.id)}" style="width:100%;text-align:left"><div><div class="who">${esc(it.name)}</div>
@@ -1363,6 +1446,22 @@ function renderSavings(t) {
         <div class="keep num">${Math.abs(dev) < 0.5 ? 'nach Plan' : `<span class="${dev < 0 ? 'neg' : 'pos'}">${signed(dev)}</span> zum Plan`}</div>`}</div></button>`;
   }).join('') : '<div class="muted small">Noch kein Monat abgeschlossen. Tragt am Monatsende den Kontostand ein, dann seht ihr hier, ob ihr nach Plan liegt.</div>';
 
+  // Rückblick: Budgets geplant gegen ausgegeben, Monatsabschluss gegen Plan
+  const rvMonths = Array.from({ length: 6 }, (_, i) => addMonths(cur, -i))
+    .filter(k => state.closings[k] || state.expenses.some(e => String(e.spent_on).slice(0, 7) === k && state.items.some(it => it.id === e.item_id && it.budget)));
+  $('review').innerHTML = rvMonths.length ? rvMonths.map(k => {
+    const bud = activeItems(k).filter(it => it.budget), plan = bud.reduce((a, it) => a + monthly(it), 0), spent = bud.reduce((a, it) => a + spentIn(it.id, k), 0);
+    const c = state.closings[k], p = state.closings[addMonths(k, -1)];
+    const tot = x => (+x.joint || 0) + (state.savingsAcct === 'save' ? (+x.save || 0) : 0) - (+x.pots || 0);
+    const dev = c && p ? tot(c) - tot(p) - (+c.planned || 0) : null;
+    const diff = plan - spent, running = k === cur;
+    return `<div class="rv num"><div class="top"><span>${ymLabel(k, true)}${running ? ' <span class="muted">· läuft</span>' : ''}</span>
+        <span class="${dev === null ? 'muted' : dev < 0 ? 'neg' : 'pos'}">${dev === null ? (c ? 'erster Abschluss' : 'nicht abgeschlossen') : `${signed(dev)} zum Plan`}</span></div>
+      ${bud.length && !spent && !running ? '<div class="muted">Budgets: keine Ausgaben eingetragen</div>' : ''}
+      ${bud.length && (spent || running) ? `<div class="muted">Budgets: ${fmt(spent)} von ${fmt0(plan)} · <span class="${diff < 0 ? 'neg' : running ? '' : 'pos'}">${diff >= 0 ? `${fmt(diff)} ${running ? 'übrig' : 'weniger als geplant'}` : `${fmt(-diff)} drüber`}</span></div>
+        <div class="tiny muted">${bud.map(it => `${esc(it.name)} ${fmt0(spentIn(it.id, k))}/${fmt0(monthly(it))}`).join(' · ')}</div>` : ''}</div>`;
+  }).join('') : '<div class="muted small">Noch keine Daten. Tragt Budget-Ausgaben ein, importiert Umsätze oder schließt einen Monat ab.</div>';
+
   // Sparziele
   $('goals').innerHTML = s.goals.length ? s.goals.map(g => {
     const pct = Math.min(100, bal / g.target * 100), rest = g.target - bal;
@@ -1502,8 +1601,15 @@ $('expandAll').addEventListener('click', e => {
   const all = [...new Set(activeItems().filter(i => acctFilter === 'all' || i.payer === acctFilter).map(i => i.category || 'Sonstiges'))];
   openCats = all.every(c => openCats.has(c)) ? new Set() : new Set(all); render();
 });
-['ending', 'rare'].forEach(id => $(id).addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) openItem(b.dataset.id); }));
+['ending', 'rare', 'subs'].forEach(id => $(id).addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) openItem(b.dataset.id); }));
 $('goals').addEventListener('click', e => { const b = e.target.closest('[data-goal]'); if (b) openGoal(b.dataset.goal); });
+$('payRows').addEventListener('click', e => { const b = e.target.closest('[data-transfer]'); if (b) { e.stopPropagation(); flowTick(b); } });
+function flowTick(b) {
+  const cur = b.dataset.month || planYm(), k = b.dataset.transfer;
+  state.transfers[cur] = { ...(state.transfers[cur] || {}), [k]: !(state.transfers[cur] || {})[k] };
+  Object.keys(state.transfers).filter(m => m < addMonths(ym(), -12)).forEach(m => delete state.transfers[m]);
+  Store.saveSettings(); render();
+}
 $('flow').addEventListener('click', e => {
   const b = e.target.closest('[data-transfer]'); if (!b) return;
   const cur = b.dataset.month || planYm(), k = b.dataset.transfer;
@@ -1560,10 +1666,14 @@ let fReserve = false, fPotNowOrig = '';
 function syncPot() {
   const on = $('fPot').checked;
   $('fPotWrap').hidden = !on; $('fBudgetWrap').hidden = on;
+  $('fSubWrap').hidden = on || $('fBudget').checked; if ($('fSubWrap').hidden) $('fSub').checked = false;
+  $('fSubFields').hidden = !$('fSub').checked;
   if (on) { $('fBudget').checked = false; $('fInterval').value = '1'; $('fDueWrap').hidden = true; }
   $('fInterval').disabled = on;
 }
 $('fPot').addEventListener('change', () => { syncPot(); if ($('fPot').checked) $('fPotNow').focus(); });
+$('fSub').addEventListener('change', syncPot);
+$('fBudget').addEventListener('change', syncPot);
 function renderResSeg() {
   $('fResSeg').innerHTML = [[false, 'Im Zahlungsmonat'], [true, 'Monatlich zurücklegen']]
     .map(([k, l]) => `<button type="button" data-res="${k}" class="${fReserve === k ? 'on' : ''}">${l}</button>`).join('');
@@ -1592,6 +1702,7 @@ function openItem(id) {
   $('fCat').value = it.category; $('fEnds').value = it.ends || ''; $('fStarts').value = it.starts || ''; $('fDue').value = it.due || '';
   $('fBudget').checked = !!it.budget;
   $('fPot').checked = !!it.pot;
+  $('fSub').checked = !!it.sub; $('fSubUntil').value = it.sub?.until || ''; $('fSubTerm').value = String(it.sub?.term || 12); $('fSubNotice').value = it.sub?.notice || '1m';
   fPotNowOrig = it.pot ? potBalance(it).toFixed(2) : '';
   $('fPotNow').value = fPotNowOrig; $('fPotGoal').value = it.pot?.goal || '';
   syncPot();
@@ -1621,7 +1732,8 @@ $('itemForm').addEventListener('submit', e => {
   }
   const data = { name: $('fName').value.trim(), amount: parseFloat($('fAmount').value) || 0, interval,
     category: $('fCat').value.trim(), payer: fPayer, split: fPayer === 'joint' ? $('fSplit').value : 'default',
-    ends, starts, day, due: interval > 1 ? validYm($('fDue').value) : null, reserve: interval > 1 && fReserve, budget: $('fBudget').checked, pot: null };
+    ends, starts, day, due: interval > 1 ? validYm($('fDue').value) : null, reserve: interval > 1 && fReserve, budget: $('fBudget').checked, pot: null,
+    sub: $('fSub').checked && !$('fBudget').checked ? { until: $('fSubUntil').value || null, term: +$('fSubTerm').value || 12, notice: $('fSubNotice').value } : null };
   if ($('fPot').checked) {
     const old = editingId && state.items.find(x => x.id === editingId)?.pot, goal = parseFloat($('fPotGoal').value) || null;
     data.interval = 1; data.due = null; data.reserve = false; data.budget = false;

@@ -22,6 +22,7 @@ create table if not exists public.items (
   day         text check (day ~ '^([1-9]|[12][0-9]|3[01])(-([1-9]|[12][0-9]|3[01]))?$'),   -- Abbuchungstag '15' oder Zeitraum '1-3'
   reserve     boolean not null default false,   -- seltene Zahlung monatlich zurücklegen statt voll im Zahlungsmonat
   pot         jsonb,   -- Rücklage: { start, at, goal }
+  sub         jsonb,   -- Abo: { until, term, notice }
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );

@@ -1254,9 +1254,11 @@ function renderSavings(t) {
   $('saveTitle').textContent = state.savingsAcct === 'joint' ? 'Erspartes auf dem Gemeinschaftskonto' : 'Sparkonto';
   // Stand Monat für Monat – mit den Kosten und Gehältern, die in dem Monat wirklich gelten
   const startK = s.asOf ? s.asOf.slice(0, 7) : cur;
-  // Einmalige Ausgaben: im ersten Prognosemonat auch die aus dem Monat des Kontostands (noch nicht abgebucht)
-  const offsFor = i => { const k = addMonths(startK, i); return s.oneoffs.filter(o => o.month === k || (i === 1 && o.month === startK)); };
-  const cum = [bal];
+  // Einmalige Ausgaben aus dem Monat des Kontostands sind darin noch nicht abgebucht: eigene Zeile für diesen Monat
+  const offsFor = i => { const k = addMonths(startK, i); return s.oneoffs.filter(o => o.month === k); };
+  const pending = s.oneoffs.filter(o => o.month === startK);
+  const pend = sumOffs(toSavings() ? pending : pending.filter(o => effAcct(o) === 'save'));
+  const cum = [bal - pend];
   for (let i = 1; i <= 120; i++) cum.push(cum[i - 1] + monthGain(addMonths(startK, i), offsFor(i)));
   const year = cum[12] - bal;
   setVal('balance', s.balance ?? ''); fitBalance();
@@ -1300,7 +1302,9 @@ function renderSavings(t) {
   }).join('') : '<div class="muted small">Noch keine Sparziele, zum Beispiel Urlaub oder Notgroschen.</div>';
 
   // Prognose
-  let rows = '';
+  const offEv = o => `<span class="ev out">−${fmt(o.amount)} · ${esc(o.name)}${effAcct(o) !== 'save' ? ` · ${esc(oAcctLabel(effAcct(o)))}` : ''}</span>`;
+  let rows = pending.length
+    ? `<tr><td>${ymLabel(startK, true)} <span class="muted">· noch offen</span>${pending.map(offEv).join('')}</td><td class="${cum[0] < 0 ? 'neg' : ''}">${fmt(cum[0])}</td></tr>` : '';
   for (let i = 1; i <= 12; i++) {
     const k = addMonths(startK, i), evs = [];
     const freed = state.items.filter(it => it.ends && addMonths(it.ends, 1) === k);
@@ -1311,7 +1315,7 @@ function renderSavings(t) {
       const before = incomeAt(pi, addMonths(k, -1)), diff = (+c.income || 0) - before;
       evs.push(`<span class="ev ${diff < 0 ? 'out' : ''}">${signed(diff)} · Gehalt ${esc(names()[pi])} ${fmt0(c.income)}</span>`);
     }));
-    offsFor(i).forEach(o => evs.push(`<span class="ev out">−${fmt(o.amount)} · ${esc(o.name)}${o.month !== k ? ` (${ymLabel(o.month)})` : ''}${effAcct(o) !== 'save' ? ` · ${esc(oAcctLabel(effAcct(o)))}` : ''}</span>`));
+    offsFor(i).forEach(o => evs.push(offEv(o)));
     rows += `<tr><td>${ymLabel(k, true)}${evs.join('')}</td><td class="${cum[i] < 0 ? 'neg' : ''}">${fmt(cum[i])}</td></tr>`;
   }
   $('proj').innerHTML = rows;

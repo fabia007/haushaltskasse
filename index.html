@@ -294,6 +294,9 @@
   .crow:first-of-type { border-top: 0; }
   .crow .rin { display: flex; align-items: center; gap: 4px; }
   .crow .rin input { width: 64px; padding: 4px 6px; text-align: right; }
+  .calc { grid-column: 1 / -1; background: var(--surface-2); border-radius: var(--r-sm); padding: 12px; margin-top: 4px; }
+  .calc .field { margin-bottom: 6px; }
+  .calc-res b { color: var(--text); }
   .tag { font-size: 11.5px; padding: 1px 7px; border-radius: 99px; background: var(--ink); color: var(--ink-text); margin-left: 6px; font-weight: 500; }
   .rv .top { display: flex; justify-content: space-between; gap: 10px; font-weight: 500; }
   dialog.wide { width: min(780px, 100vw); }
@@ -1603,7 +1606,7 @@ function renderSavings(t) {
     const nEm = have >= target ? 0 : cum.findIndex((v, i) => v + pufAt(i) >= target);
     const debts = state.items.filter(it => it.ends && it.ends >= cur && isActive(it)).map(it => {
       const n = ratesLeft(it) || 0, m = monthly(it), r = dt.rates[it.id];
-      const i = (+r || 0) / 1200, pv = i ? m * (1 - Math.pow(1 + i, -n)) / i : m * n;
+      const i = Math.pow(1 + (+r || 0) / 100, 1 / 12) - 1, pv = i ? m * (1 - Math.pow(1 + i, -n)) / i : m * n;
       return { it, n, m, r: r === undefined || r === '' ? null : +r, pv, interest: m * n - pv };
     }).sort((x, y) => (y.r ?? -1) - (x.r ?? -1) || x.it.ends.localeCompare(y.it.ends));
     const first = debts.find(d => d.r > 0), unknown = debts.filter(d => d.r === null).length;
@@ -1623,12 +1626,20 @@ function renderSavings(t) {
       ${debts.length ? `<div class="step ${cls(2)}"><div class="step-h"><span class="n">${step > 2 ? '✓' : 2}</span><b>Teuerste Kredite zuerst</b><span class="st muted">Effektivzins aus dem Vertrag</span></div>
         ${debts.map(d => `<div class="crow num"><div><b style="font-weight:500">${esc(d.it.name)}</b>${d === first ? '<span class="tag">zuerst</span>' : ''}
             <div class="tiny muted">${fmt(d.m)} · ${ratesTxt(d.n)}${d.r === null ? ` · Rest ca. ${fmt0(d.m * d.n)}` : d.r > 0 ? ` · Restschuld ca. ${fmt0(d.pv)}, davon Zinsen ca. ${fmt0(d.interest)}` : ' · zinsfrei, nicht vorzeitig tilgen'}</div></div>
-          <label class="rin"><input class="input num" type="number" step="0.01" min="0" inputmode="decimal" data-rate="${esc(d.it.id)}" value="${d.r ?? ''}" placeholder="?" aria-label="Effektivzins ${esc(d.it.name)}"><span class="muted">%</span></label></div>`).join('')}
+          <label class="rin"><input class="input num" type="number" step="0.01" min="0" inputmode="decimal" data-rate="${esc(d.it.id)}" value="${d.r ?? ''}" placeholder="?" aria-label="Effektivzins ${esc(d.it.name)}"><span class="muted">%</span></label>
+          ${openCalc.has(d.it.id) ? `<div class="calc" data-calc-for="${esc(d.it.id)}" data-m="${d.m}">
+              <div class="grid2"><div class="field"><label>Kaufpreis</label><input class="input num" data-cp type="number" step="0.01" inputmode="decimal" placeholder="z. B. 299" value="${esc(calcVals[d.it.id]?.cp ?? '')}"></div>
+              <div class="field"><label>Aufpreis für die Raten</label><input class="input num" data-ca type="number" step="0.01" inputmode="decimal" placeholder="z. B. 48,90" value="${esc(calcVals[d.it.id]?.ca ?? '')}"></div></div>
+              <div class="calc-res tiny muted" data-cres>Kaufpreis und Aufpreis von der Rechnung oder aus dem Kundenkonto eintragen.</div>
+              <div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="btn primary" data-capply disabled>Zins übernehmen</button><button type="button" class="btn" data-calc="${esc(d.it.id)}">Abbrechen</button></div></div>`
+            : `<button type="button" class="link tiny" style="grid-column:1/-1;justify-self:start" data-calc="${esc(d.it.id)}">Zins aus Kaufpreis und Aufpreis berechnen</button>`}</div>`).join('')}
         <div class="tiny muted" style="margin-top:6px">${unknown ? `Bei ${unknown} ${unknown === 1 ? 'Vertrag' : 'Verträgen'} fehlt der Zins. Er steht im Vertrag oder im Kundenkonto (Effektiver Jahreszins). ` : ''}${first ? `Steht der Notgroschen, steckt alles Übrige als Sondertilgung in ${esc(first.it.name)}. Vorher klären, ob Sondertilgung kostenlos ist.` : 'Sobald ihr Zinsen eintragt, steht hier, welcher Kredit zuerst dran ist.'}</div></div>
       <div class="step ${cls(3)}"><div class="step-h"><span class="n">3</span><b>Freiwerdende Raten weiter sparen</b></div>
         ${snow}
         <div class="tiny muted" style="margin-top:6px">Endet eine Rate, überweist den Betrag weiter, nur aufs Ersparte. Bis ${ymLabel(addMonths(lastEnd, 1), true)} kommen so zusätzlich ca. <b class="pos">${fmt0(extra)}</b> zusammen. Die Prognose rechnet das schon ein, es klappt aber nur, wenn das Geld nicht anderweitig ausgegeben wird.</div></div>` : ''}`;
   }
+
+  document.querySelectorAll('#plan .calc').forEach(calcShow);
 
   // Prognose
   const offEv = o => `<span class="ev out">−${fmt(o.amount)} · ${esc(o.name)}${effAcct(o) !== 'save' ? ` · ${esc(oAcctLabel(effAcct(o)))}` : ''}</span>`;
@@ -1763,8 +1774,43 @@ $('expandAll').addEventListener('click', e => {
 });
 ['ending', 'rare', 'subs'].forEach(id => $(id).addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) openItem(b.dataset.id); }));
 $('goals').addEventListener('click', e => { const b = e.target.closest('[data-goal]'); if (b) openGoal(b.dataset.goal); });
+/* Effektiver Jahreszins aus Kaufpreis, Aufpreis und Monatsrate: Anzahl Raten = (Kaufpreis + Aufpreis) / Rate,
+   dann den Monatszins suchen, bei dem die Raten abgezinst genau den Kaufpreis ergeben. */
+const openCalc = new Set(), calcVals = {};   // offene Rechner und was darin schon getippt ist (übersteht ein Neuzeichnen)
+function effRate(P, A, m) {
+  if (!(P > 0) || !(A >= 0) || !(m > 0)) return null;
+  const n = Math.max(1, Math.round((P + A) / m)), a = (P + A) / n;
+  if (A === 0) return { n, a, r: 0 };
+  let lo = 0, hi = 1;
+  for (let k = 0; k < 200; k++) { const mid = (lo + hi) / 2; if (a * (1 - Math.pow(1 + mid, -n)) / mid > P) lo = mid; else hi = mid; }
+  return { n, a, r: (Math.pow(1 + (lo + hi) / 2, 12) - 1) * 100 };
+}
+function calcRead(box) {
+  const num = el => +String(el.value).replace(',', '.');
+  return effRate(num(box.querySelector('[data-cp]')), num(box.querySelector('[data-ca]')), +box.dataset.m);
+}
+function calcShow(box) {
+  const res = calcRead(box), out = box.querySelector('[data-cres]');
+  box.querySelector('[data-capply]').disabled = !res;
+  out.innerHTML = res ? `${res.n} Raten zu je ca. ${fmt(res.a)} → effektiver Jahreszins <b>${res.r.toFixed(2).replace('.', ',')} %</b>`
+    + (Math.abs(res.a - +box.dataset.m) > 0.05 ? `<br>Passt nicht ganz zur eingetragenen Rate (${fmt(+box.dataset.m)}). Prüft Kaufpreis und Aufpreis.` : '')
+    : 'Kaufpreis und Aufpreis von der Rechnung oder aus dem Kundenkonto eintragen.';
+}
+$('plan').addEventListener('input', e => {
+  const box = e.target.closest('.calc'); if (!box) return;
+  calcVals[box.dataset.calcFor] = { cp: box.querySelector('[data-cp]').value, ca: box.querySelector('[data-ca]').value };
+  calcShow(box);
+});
+$('plan').addEventListener('click', e => {
+  const t = e.target.closest('[data-calc]');
+  if (t) { const id = t.dataset.calc; openCalc.has(id) ? openCalc.delete(id) : openCalc.add(id); render(); const f = document.querySelector(`[data-calc-for="${CSS.escape(id)}"] [data-cp]`); if (f) f.focus(); return; }
+  const ap = e.target.closest('[data-capply]');
+  if (ap) { const box = ap.closest('.calc'), res = calcRead(box); if (!res) return;
+    state.debt.rates[box.dataset.calcFor] = Math.round(res.r * 100) / 100; openCalc.delete(box.dataset.calcFor); delete calcVals[box.dataset.calcFor]; Store.saveSettings(); render(); toast(`Zins übernommen: ${res.r.toFixed(2).replace('.', ',')} %`); }
+});
 $('plan').addEventListener('change', e => {
   const r = e.target.closest('[data-rate]');
+  if (e.target.closest('.calc')) return;
   if (r) { const v = r.value.trim(); if (v === '') delete state.debt.rates[r.dataset.rate]; else state.debt.rates[r.dataset.rate] = Math.max(0, +v.replace(',', '.') || 0); }
   else if (e.target.id === 'emTarget') state.debt.emergency = +e.target.value > 0 ? +e.target.value : null;
   else return;

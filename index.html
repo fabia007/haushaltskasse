@@ -118,6 +118,7 @@
   .xrow:first-child { border-top: 0; padding-top: 0; }
   .xrow .who { display: flex; align-items: center; gap: 8px; font-weight: 600; }
   .xrow .why { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .xrow .when { font-size: 13.5px; font-weight: 500; margin-top: 3px; }
   .xrow .amt { font-size: 22px; font-weight: 600; letter-spacing: -.03em; text-align: right; }
   .xrow .keep { font-size: 12.5px; color: var(--muted); text-align: right; }
   .xfoot { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--muted); padding-top: 12px; border-top: 1px solid var(--line); margin-top: 2px; }
@@ -954,6 +955,15 @@ function personYm(i) {
   const pd = payDate(i, ym()), now = new Date(); now.setHours(0, 0, 0, 0);
   return pd && now >= pd ? addMonths(ym(), 1) : ym();
 }
+/* Nächste Überweisung: Mit Gehaltstag am Gehaltstag dieses Monats für den nächsten Monat,
+   sonst zum ersten Bankarbeitstag dieses Monats für diesen Monat. */
+function nextTransfer(i) {
+  const k = ym(), pd = payDate(i, k);
+  if (pd) return { month: addMonths(k, 1), date: pd };
+  const [y, m] = ymParts(k), d = new Date(y, m - 1, 1);
+  while (!isBankDay(d)) d.setDate(d.getDate() + 1);
+  return { month: k, date: d };
+}
 /* Planmonat für Übersicht und Ausgaben: sobald bei einem das Gehalt da ist, der nächste Monat. */
 const planYm = () => [personYm(0), personYm(1)].sort().pop();
 
@@ -1054,7 +1064,7 @@ function render() {
   const [nA, nB] = names(), cur = ym(), plan = planYm(), ahead = plan !== cur;
   const t = totals(plan), sp = splitFor(state.splitMode, t), pool = sp.mode === 'pool';
   $('heroLbl').textContent = ahead ? `Übrig im ${monthName(plan)}` : 'Übrig pro Monat';
-  $('flowTitle').textContent = ahead ? `Aufs Gemeinschaftskonto für ${monthName(plan)}` : 'Aufs Gemeinschaftskonto';
+  $('flowTitle').textContent = 'Überweisungen aufs Gemeinschaftskonto';
 
   // ---- Übrig
   $('heroBig').textContent = fmt(t.left);
@@ -1077,22 +1087,28 @@ function render() {
 
   // ---- Überweisungen (mit Abhaken)
   $('modeLink').textContent = MODES.find(m => m.v === sp.mode).t;
+  const dLong = d => d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
+  const today0 = new Date(); today0.setHours(0, 0, 0, 0);
+  const nx = [0, 1].map(nextTransfer);
   $('flow').innerHTML = [0, 1].map(i => {
-    const k = i ? 'b' : 'a', pk = personYm(i), done = state.transfers[pk] || {};
-    const pt = pk === plan ? t : totals(pk), psp = pk === plan ? sp : splitFor(state.splitMode, pt);
-    const pd = payDate(i, ym()), payTxt = pd ? ` · Gehalt ${pd.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })}` : '';
-    const monTxt = pk !== plan ? `für ${monthName(pk)} · ` : '';
+    const k = i ? 'b' : 'a', { month: pk, date } = nx[i], done = (state.transfers[pk] || {})[k];
+    const pt = totals(pk), psp = splitFor(state.splitMode, pt);
     const tr = i ? psp.tB : psp.tA, keep = i ? psp.keepB : psp.keepA, inc = i ? pt.incB : pt.incA, own = pt.acct[k], ex = pt.extra[k];
-    const why = monTxt + (pool ? `${fmt0(inc)} Gehalt − ${fmt0(own)} eigenes Konto${ex ? ` − ${fmt0(ex)} einmalig` : ''}`
-      : `${pctFmt(i ? 1 - psp.share : psp.share)} von ${fmt0(pt.acct.joint + pt.extra.joint)}`) + payTxt;
-    const keepTxt = pool ? '' : `<div class="keep">bleibt: <span class="${keep < 0 ? 'neg' : ''}">${fmt(keep)}</span></div>`;
-    const tick = tr > 0 ? `<button class="tbtn ${done[k] ? 'done' : ''}" data-transfer="${k}" data-month="${pk}">${done[k] ? '✓ überwiesen' : 'als überwiesen abhaken'}</button>` : '';
-    return `<div class="xrow"><div><div class="who"><i class="sq" style="background:var(--${k})"></i>${esc(names()[i])}</div><div class="why num">${why}</div></div>
-      <div style="text-align:right"><div class="amt num ${tr < 0 ? 'neg' : ''}">${fmt(tr)}</div>${keepTxt}${tick}</div></div>`;
-  }).join('') + (pool
-    ? `<div class="xfoot num"><span>Gemeinschaftskonto: ${fmt0(sp.tA + sp.tB)} rein, ${fmt0(t.acct.joint + t.extra.joint)} raus · ${state.savingsAcct === 'joint' ? 'Plus bleibt als Erspartes' : 'Plus geht aufs Sparkonto'}</span><b class="${sp.jointRest < 0 ? 'neg' : 'pos'}">${signed(sp.jointRest)}</b></div>`
-    : `<div class="xfoot num"><span>Gemeinschaftskonto: ${fmt0(t.acct.joint + t.extra.joint)} rein und raus${state.restMode === 'save' ? ` · Rest von euch beiden (${fmt0(sp.keepA + sp.keepB)}) geht am Monatsende ${state.savingsAcct === 'joint' ? 'aufs Gemeinschaftskonto' : 'aufs Sparkonto'}` : ''}</span></div>`)
-    + (t.extraList.length ? `<div class="xfoot num" style="border-top:0;padding-top:6px"><span>${ahead ? `Im ${monthName(plan)}` : 'Diesen Monat'} einmalig: ${t.extraList.map(o => `${esc(o.name)} ${fmt(o.amount)} (${esc(oAcctLabel(effAcct(o)))})`).join(', ')}</span></div>` : '');
+    const puffer = activeItems(pk).filter(it => it.pot && it.payer === k).reduce((a, it) => a + monthly(it), 0);
+    const late = !done && date < today0;
+    const when = `<div class="when num ${late ? 'neg' : ''}">${late ? `fällig seit ${dLong(date)}` : date.getTime() === today0.getTime() ? 'heute' : `am ${dLong(date)}`} · für ${monthName(pk)}</div>`;
+    const why = pool ? `${fmt(inc)} Gehalt − ${fmt(own)} Abbuchungen vom eigenen Konto${puffer ? ` (davon ${fmt0(puffer)} Puffer)` : ''}${ex ? ` − ${fmt(ex)} einmalig` : ''}`
+      : `${pctFmt(i ? 1 - psp.share : psp.share)} von ${fmt0(pt.acct.joint + pt.extra.joint)} · bleibt: ${fmt(keep)}`;
+    const tick = tr > 0 ? `<button class="tbtn ${done ? 'done' : ''}" data-transfer="${k}" data-month="${pk}">${done ? '✓ überwiesen' : 'als überwiesen abhaken'}</button>` : '';
+    return `<div class="xrow"><div><div class="who"><i class="sq" style="background:var(--${k})"></i>${esc(names()[i])} überweist</div>${when}<div class="why num">${why}</div></div>
+      <div style="text-align:right"><div class="amt num ${tr < 0 ? 'neg' : ''}">${fmt(tr)}</div>${tick}</div></div>`;
+  }).join('') + (() => {
+    const fk = [nx[0].month, nx[1].month].sort().pop(), ft = totals(fk), fsp = splitFor(state.splitMode, ft);
+    return pool
+      ? `<div class="xfoot num"><span>Gemeinschaftskonto im ${monthName(fk)}: ${fmt0(fsp.tA + fsp.tB)} rein, ${fmt0(ft.acct.joint + ft.extra.joint)} Abbuchungen · ${state.savingsAcct === 'joint' ? 'der Rest bleibt als Erspartes' : 'der Rest geht aufs Sparkonto'}</span><b class="${fsp.jointRest < 0 ? 'neg' : 'pos'}">${signed(fsp.jointRest)}</b></div>`
+      : `<div class="xfoot num"><span>Gemeinschaftskonto im ${monthName(fk)}: ${fmt0(ft.acct.joint + ft.extra.joint)} rein und raus${state.restMode === 'save' ? ` · Rest von euch beiden (${fmt0(fsp.keepA + fsp.keepB)}) geht am Monatsende ${state.savingsAcct === 'joint' ? 'aufs Gemeinschaftskonto' : 'aufs Sparkonto'}` : ''}</span></div>`
+      + (ft.extraList.length ? `<div class="xfoot num" style="border-top:0;padding-top:6px"><span>Im ${monthName(fk)} einmalig: ${ft.extraList.map(o => `${esc(o.name)} ${fmt(o.amount)} (${esc(oAcctLabel(effAcct(o)))})`).join(', ')}</span></div>` : '');
+  })();
 
   // ---- Monatsabschluss fällig?
   const prev = addMonths(cur, -1), closeK = !state.closings[prev] ? prev : (new Date().getDate() >= 25 && !state.closings[cur] ? cur : null);
@@ -1296,7 +1312,7 @@ function renderSavings(t) {
   $('goals').innerHTML = s.goals.length ? s.goals.map(g => {
     const pct = Math.min(100, bal / g.target * 100), rest = g.target - bal;
     const eta = rest <= 0 ? '<span class="pos">erreicht</span>'
-      : (n => n > 0 ? `noch ${fmt(rest)} · ca. ${monthsLabel(n)}` : `noch ${fmt(rest)}`)(cum.findIndex(v => v >= g.target));
+      : (n => n > 0 ? `noch ${fmt(rest)} · in ca. ${monthsLabel(n)}` : `noch ${fmt(rest)}`)(cum.findIndex(v => v >= g.target));
     return `<div class="goal" data-goal="${esc(g.id)}"><div class="top"><b>${esc(g.name)}</b><span class="num">${fmt0(g.target)}</span></div>
       <div class="bar"><div style="width:${pct}%"></div></div><div class="tiny muted num">${pct.toFixed(0)} % · ${eta}</div></div>`;
   }).join('') : '<div class="muted small">Noch keine Sparziele, zum Beispiel Urlaub oder Notgroschen.</div>';
@@ -1760,15 +1776,33 @@ function downloadReminder() {
   let start = new Date(now.getFullYear(), now.getMonth(), day);
   if (start < new Date(now.getFullYear(), now.getMonth(), now.getDate())) start = new Date(now.getFullYear(), now.getMonth() + 1, day);
   const d8 = d => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-  const sp = splitFor(state.splitMode, totals(planYm())), [nA, nB] = names();
+  const [nA, nB] = names();
   const icsEsc = s => String(s).replace(/\\/g, '\\\\').replace(/[,;]/g, m => '\\' + m).replace(/\n/g, '\\n');
-  const desc = icsEsc(`Aufs Gemeinschaftskonto: ${nA} ${fmt(sp.tA)}, ${nB} ${fmt(sp.tB)} (Stand ${now.toLocaleDateString('de-DE')}).\nAktuelle Beträge und Abhaken: ${location.origin}`);
-  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Haushaltskasse//DE', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',
-    `UID:haushaltskasse-ueberweisung-${day}@${location.hostname || 'local'}`, `DTSTAMP:${d8(now)}T000000Z`,
-    `DTSTART;VALUE=DATE:${d8(start)}`, `RRULE:FREQ=MONTHLY;BYMONTHDAY=${day}`,
-    'SUMMARY:Überweisung aufs Gemeinschaftskonto', `DESCRIPTION:${desc}`, `URL:${location.origin}`,
-    'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT9H', 'DESCRIPTION:Überweisung aufs Gemeinschaftskonto', 'END:VALARM',
-    'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  const ev = (uid, dtstart, rrule, summary, text) => ['BEGIN:VEVENT', `UID:${uid}@${location.hostname || 'local'}`, `DTSTAMP:${d8(now)}T000000Z`,
+    `DTSTART;VALUE=DATE:${d8(dtstart)}`, `RRULE:${rrule}`, `SUMMARY:${icsEsc(summary)}`, `DESCRIPTION:${icsEsc(text + '\nAktuelle Beträge und Abhaken: ' + location.origin)}`, `URL:${location.origin}`,
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT9H', `DESCRIPTION:${icsEsc(summary)}`, 'END:VALARM', 'END:VEVENT'];
+  const evs = [];
+  const noPay = [0, 1].filter(i => !state.people[i].payDay);
+  [0, 1].filter(i => state.people[i].payDay).forEach(i => {
+    const pdv = state.people[i].payDay, nt = nextTransfer(i), sp = splitFor(state.splitMode, totals(nt.month)), amt = i ? sp.tB : sp.tA;
+    // erster Termin: der nächste Monat (ab heute), in dem es den Tag gibt
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    let first = null;
+    for (let o = 0; !first && o < 4; o++) {
+      const len = new Date(now.getFullYear(), now.getMonth() + o + 1, 0).getDate(), d = pdv === 'last' ? len : pdv;
+      const c = new Date(now.getFullYear(), now.getMonth() + o, d);
+      if (d <= len && c >= today) first = c;
+    }
+    evs.push(...ev(`haushaltskasse-gehalt-${['a', 'b'][i]}`, first, `FREQ=MONTHLY;BYMONTHDAY=${pdv === 'last' ? -1 : pdv}`,
+      `${[nA, nB][i]}: Gehalt da – aufs Gemeinschaftskonto überweisen`,
+      `${[nA, nB][i]} überweist für ${monthName(nt.month)} ${fmt(amt)} (Stand ${now.toLocaleDateString('de-DE')}). Fällt der Tag aufs Wochenende, kommt das Gehalt meist am Bankarbeitstag davor.`));
+  });
+  if (noPay.length) {
+    const sp = splitFor(state.splitMode, totals(ym()));
+    evs.push(...ev(`haushaltskasse-ueberweisung-${day}`, start, `FREQ=MONTHLY;BYMONTHDAY=${day}`, 'Überweisung aufs Gemeinschaftskonto',
+      noPay.map(i => `${[nA, nB][i]} ${fmt(i ? sp.tB : sp.tA)}`).join(', ') + ` (Stand ${now.toLocaleDateString('de-DE')}).`));
+  }
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Haushaltskasse//DE', 'CALSCALE:GREGORIAN', ...evs, 'END:VCALENDAR'].join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
   a.download = 'haushalt-erinnerung.ics'; a.click();

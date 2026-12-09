@@ -1274,13 +1274,28 @@ function renderSavings(t) {
   const offsFor = i => { const k = addMonths(startK, i); return s.oneoffs.filter(o => o.month === k); };
   const pending = s.oneoffs.filter(o => o.month === startK);
   const pend = sumOffs(toSavings() ? pending : pending.filter(o => effAcct(o) === 'save'));
-  const cum = [bal - pend];
+  // Liegt das Ersparte auf dem Gemeinschaftskonto, geht davon im Monat des Kontostands noch ab:
+  // was vom Budget noch übrig ist, Budget-Ausgaben nach dem Stichtag und feste Abbuchungen mit späterem Abbuchungstag.
+  const open = [];
+  if (state.savingsAcct === 'joint' && s.asOf) {
+    const asOfDay = +s.asOf.slice(8, 10);
+    activeItems(startK).filter(it => it.payer === 'joint' && it.budget).forEach(it => {
+      const after = state.expenses.filter(e => e.item_id === it.id && String(e.spent_on).slice(0, 7) === startK && String(e.spent_on) > s.asOf).reduce((a, e) => a + (+e.amount || 0), 0);
+      const rest = Math.max(0, monthly(it) - spentIn(it.id, startK));
+      if (after > 0) open.push({ name: `${it.name}, ausgegeben seit ${new Date(s.asOf).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })}`, amount: after });
+      if (rest > 0) open.push({ name: `${it.name}, Rest vom Budget`, amount: rest });
+    });
+    activeItems(startK).filter(it => it.payer === 'joint' && !it.budget && !it.pot && dayParts(it.day)[0] > asOfDay && costIn(it, startK) > 0)
+      .forEach(it => open.push({ name: `${it.name} (${dayLabel(it.day)})`, amount: costIn(it, startK) }));
+  }
+  const cum = [bal - pend - sumOffs(open)];
   for (let i = 1; i <= 120; i++) cum.push(cum[i - 1] + monthGain(addMonths(startK, i), offsFor(i)));
   const year = cum[12] - bal;
   setVal('balance', s.balance ?? ''); fitBalance();
   $('balanceAsOf').textContent = (s.asOf ? `Stand vom ${new Date(s.asOf).toLocaleDateString('de-DE')}` : 'Aktuellen Stand eintragen')
     + (jointPots().length ? ` · ohne Rücklagen (${fmt(potsTotal())})` : '');
-  $('ptiles').innerHTML = `<div><span>pro Monat</span><b class="${monthlySave < 0 ? 'neg' : 'pos'}">${signed(monthlySave)}</b></div>
+  $('ptiles').innerHTML = (pending.length || open.length ? `<div><span>nach allen ${monthName(startK)}-Abbuchungen</span><b class="${cum[0] < 0 ? 'neg' : ''}">${fmt0(cum[0])}</b></div>` : '')
+    + `<div><span>pro Monat</span><b class="${monthlySave < 0 ? 'neg' : 'pos'}">${signed(monthlySave)}</b></div>
     <div><span>nächste 12 Monate</span><b class="${year < 0 ? 'neg' : ''}">${signed(year)}</b></div>`
     + [3, 6, 12].map(n => `<div><span>in ${n} Monaten</span><b>${fmt0(cum[n])}</b></div>`).join('');
 
@@ -1319,8 +1334,8 @@ function renderSavings(t) {
 
   // Prognose
   const offEv = o => `<span class="ev out">−${fmt(o.amount)} · ${esc(o.name)}${effAcct(o) !== 'save' ? ` · ${esc(oAcctLabel(effAcct(o)))}` : ''}</span>`;
-  let rows = pending.length
-    ? `<tr><td>${ymLabel(startK, true)} <span class="muted">· noch offen</span>${pending.map(offEv).join('')}</td><td class="${cum[0] < 0 ? 'neg' : ''}">${fmt(cum[0])}</td></tr>` : '';
+  let rows = pending.length || open.length
+    ? `<tr><td>${ymLabel(startK, true)} <span class="muted">· geht noch ab</span>${pending.map(offEv).join('')}${open.map(o => `<span class="ev out">−${fmt(o.amount)} · ${esc(o.name)}</span>`).join('')}</td><td class="${cum[0] < 0 ? 'neg' : ''}">${fmt(cum[0])}</td></tr>` : '';
   for (let i = 1; i <= 12; i++) {
     const k = addMonths(startK, i), evs = [];
     const freed = state.items.filter(it => it.ends && addMonths(it.ends, 1) === k);

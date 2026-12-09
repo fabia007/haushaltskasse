@@ -155,6 +155,9 @@
   .row .m { display: block; font-size: 12.5px; color: var(--muted); }
   .row .m .who { font-weight: 500; }
   .row .r { font-weight: 500; text-align: right; }
+  #paid .row .n { color: var(--muted); }
+  .xrow .amt.sm { font-size: 17px; }
+  table.proj .ev { display: block; font-size: 12px; color: var(--pos); }
   .empty { text-align: center; color: var(--muted); padding: 28px 16px; font-size: 14px; }
 
   /* ---------- Sparen */
@@ -331,6 +334,11 @@
         <div id="flow"></div>
       </div>
 
+      <div class="card" id="endingCard" hidden>
+        <div class="card-h"><h2>Raten mit Enddatum</h2><span class="aside" id="endingAside"></span></div>
+        <div id="ending"></div>
+      </div>
+
       <div class="card">
         <div class="card-h"><h2>Kategorien</h2><button class="link" id="allCats"></button></div>
         <div class="cats num" id="legend"></div>
@@ -345,6 +353,7 @@
       </div>
       <div class="sumline"><span class="muted small"><span id="itemsCount"></span> · <a href="#" class="link" id="expandAll">Alle aufklappen</a></span><b class="num" id="itemsSum"></b></div>
       <div id="groups"></div>
+      <div id="paid"></div>
     </section>
 
     <!-- ================= Sparen ================= -->
@@ -440,6 +449,8 @@
     </div>
     <div class="field"><label for="fCat">Kategorie</label><input class="input" id="fCat" list="cats" placeholder="z. B. Wohnen"></div>
     <datalist id="cats"></datalist>
+    <div class="field"><label for="fEnds">Letzte Rate (optional)</label><input class="input num" id="fEnds" type="month" placeholder="JJJJ-MM" pattern="[0-9]{4}-[0-9]{2}">
+      <span class="tiny muted">Ab dem Monat danach zählt die Ausgabe als abbezahlt und fällt aus der Rechnung.</span></div>
     <div class="field" id="fSplitWrap"><label for="fSplit">Wer trägt die Kosten?</label>
       <select class="input" id="fSplit">
         <option value="default">Wie eingestellt aufteilen</option><option value="a">nur A</option><option value="b">nur B</option>
@@ -502,7 +513,7 @@ const defaultSettings = () => ({
 let state = { ...defaultSettings(), items: [] };
 let view = 'home', acctFilter = 'all', query = '', openCats = new Set();
 let editingId = null, editingGoal = null, fPayer = 'joint';
-let sb = null, channel = null, lastSync = null;
+let sb = null, channel = null, lastSync = null, paidOpen = false;
 
 /* 30 Tage angemeldet bleiben: Sitzung liegt dann in localStorage (bleibt nach Schließen),
    sonst nur in sessionStorage (weg, sobald der Browser/Tab geschlossen wird). */
@@ -533,8 +544,8 @@ const Store = {
   },
   saveLocal() { try { localStorage.setItem(LOCAL_KEY, JSON.stringify(state)); } catch (e) { console.warn(e); } },
   toRow: it => ({ id: it.id, name: it.name, amount: +it.amount || 0, months: +it.interval || 1, category: it.category || null,
-    payer: it.payer, split: it.split || 'default', updated_at: new Date().toISOString() }),
-  fromRow: r => ({ id: r.id, name: r.name, amount: +r.amount, interval: +r.months, category: r.category || '', payer: r.payer, split: r.split }),
+    payer: it.payer, split: it.split || 'default', ends: it.ends || null, updated_at: new Date().toISOString() }),
+  fromRow: r => ({ id: r.id, name: r.name, amount: +r.amount, interval: +r.months, category: r.category || '', payer: r.payer, split: r.split, ends: r.ends || null }),
   settingsOf: s => ({ people: s.people, splitMode: s.splitMode, customPct: s.customPct, savings: s.savings }),
 
   async loadAll() {
@@ -617,16 +628,25 @@ const monthly = it => (+it.amount || 0) / (+it.interval || 1);
 const names = () => state.people.map((p, i) => p.name || ['A', 'B'][i]);
 const acctColor = k => k === 'joint' ? 'var(--joint)' : k === 'a' ? 'var(--a)' : 'var(--b)';
 
-function totals() {
+/* Monate als 'JJJJ-MM'. Eine Ausgabe mit Enddatum zählt bis einschließlich ihrem letzten Monat. */
+const ym = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+const ymParts = k => k.split('-').map(Number);
+const addMonths = (k, n) => { const [y, m] = ymParts(k); return ym(new Date(y, m - 1 + n, 1)); };
+const monthsBetween = (a, b) => { const [y1, m1] = ymParts(a), [y2, m2] = ymParts(b); return (y2 - y1) * 12 + (m2 - m1); };
+const ymLabel = (k, long) => { const [y, m] = ymParts(k); return new Date(y, m - 1, 1).toLocaleDateString('de-DE', { month: long ? 'long' : 'short', year: 'numeric' }); };
+const isActive = (it, k = ym()) => !it.ends || it.ends >= k;
+const activeItems = (k = ym()) => state.items.filter(it => isActive(it, k));
+
+function totals(k = ym()) {
   const incA = +state.people[0].income || 0, incB = +state.people[1].income || 0;
   const acct = { joint: 0, a: 0, b: 0 }, count = { joint: 0, a: 0, b: 0 }, cats = {};
   let total = 0;
-  for (const it of state.items) {
+  for (const it of activeItems(k)) {
     const m = monthly(it);
     total += m; acct[it.payer] = (acct[it.payer] || 0) + m; count[it.payer]++;
     const c = it.category || 'Sonstiges'; cats[c] = (cats[c] || 0) + m;
   }
-  return { incA, incB, income: incA + incB, total, left: incA + incB - total, acct, count, cats };
+  return { month: k, incA, incB, income: incA + incB, total, left: incA + incB - total, acct, count, cats };
 }
 
 /* Wie viel überweist jeder aufs Gemeinschaftskonto – je nach Aufteilung.
@@ -640,7 +660,7 @@ function splitFor(mode, t = totals()) {
   if (mode === 'free') { const fa = Math.max(0, freeA), fb = Math.max(0, freeB); s = fa + fb > 0 ? fa / (fa + fb) : 0.5; }
   if (mode === 'custom') s = Math.min(100, Math.max(0, +state.customPct || 0)) / 100;
   let tA = 0, tB = 0;
-  for (const it of state.items) {
+  for (const it of activeItems(t.month)) {
     if (it.payer !== 'joint') continue;
     const m = monthly(it), sa = it.split === 'a' ? 1 : it.split === 'b' ? 0 : s;
     tA += m * sa; tB += m * (1 - sa);
@@ -661,7 +681,7 @@ function render() {
     : 'Gehälter unter Einstellungen eintragen';
   const base = Math.max(t.income, t.total, 1);
   const segs = [['joint', t.acct.joint], ['a', t.acct.a], ['b', t.acct.b]].filter(([, v]) => v > 0)
-    .map(([k, v]) => `<div title="${k}" style="flex:${v / base};background:${acctColor(k)}"></div>`);
+    .map(([k, v]) => `<div style="flex:${v / base};background:${acctColor(k)}"></div>`);
   if (t.left > 0) segs.push(`<div style="flex:${t.left / base};background:var(--pos);opacity:.75"></div>`);
   $('stack').innerHTML = segs.join('');
 
@@ -695,6 +715,16 @@ function render() {
     : '<div class="muted small">Noch keine Ausgaben</div>';
   $('allCats').textContent = catNames.length > TOP ? `Alle ${catNames.length} ansehen` : '';
 
+  const cur = ym(), ending = state.items.filter(it => it.ends && it.ends >= cur).sort((x, y) => x.ends.localeCompare(y.ends));
+  $('endingCard').hidden = !ending.length;
+  $('endingAside').textContent = ending.length ? `zusammen ${fmt(ending.reduce((s, it) => s + monthly(it), 0))} / Monat` : '';
+  $('ending').innerHTML = ending.map(it => {
+    const n = monthsBetween(cur, it.ends) + 1;
+    return `<button class="xrow" data-id="${esc(it.id)}" style="width:100%;text-align:left"><div><div class="who">${esc(it.name)}</div>
+      <div class="why num">letzte Rate ${ymLabel(it.ends)} · noch ${n} ${n === 1 ? 'Monat' : 'Monate'} · Rest ca. ${fmt(monthly(it) * n)}</div></div>
+      <div><div class="amt sm num">${fmt(monthly(it))}</div><div class="keep">frei ab ${ymLabel(addMonths(it.ends, 1))}</div></div></button>`;
+  }).join('');
+
   renderItems(t, color);
   renderSavings(t);
   renderSettings(t);
@@ -706,8 +736,9 @@ function renderItems(t, color) {
   const opts = [['all', 'Alle'], ['joint', 'Gemeinsam'], ['a', nA], ['b', nB]];
   $('acctFilter').innerHTML = opts.map(([k, l]) => `<button data-f="${k}" class="${acctFilter === k ? 'on' : ''}">${esc(l)}</button>`).join('');
   const q = query.trim().toLowerCase();
-  const items = state.items.filter(it => (acctFilter === 'all' || it.payer === acctFilter)
-    && (!q || (it.name + ' ' + (it.category || '')).toLowerCase().includes(q)));
+  const match = it => (acctFilter === 'all' || it.payer === acctFilter)
+    && (!q || (it.name + ' ' + (it.category || '')).toLowerCase().includes(q));
+  const items = activeItems().filter(match), paid = state.items.filter(it => !isActive(it) && match(it));
   const sum = items.reduce((s, it) => s + monthly(it), 0);
   $('itemsCount').textContent = `${items.length} Posten`;
   $('itemsSum').textContent = fmt(sum) + ' / Monat';
@@ -724,8 +755,10 @@ function renderItems(t, color) {
         const who = it.payer === 'joint' ? 'Gemeinsam' : it.payer === 'a' ? nA : nB;
         const only = !pool && it.payer === 'joint' && (it.split === 'a' || it.split === 'b') ? ` · nur ${esc(it.split === 'a' ? nA : nB)}` : '';
         const iv = it.interval != 1 ? ` · ${fmt(it.amount)} ${INTERVALS[it.interval]}` : '';
+        const n = it.ends ? monthsBetween(ym(), it.ends) + 1 : 0;
+        const end = it.ends ? ` · bis ${ymLabel(it.ends)} (noch ${n} ${n === 1 ? 'Monat' : 'Monate'})` : '';
         return `<button class="row" data-id="${esc(it.id)}">
-          <span style="min-width:0"><span class="n">${esc(it.name)}</span><span class="m num"><span class="who" style="color:${acctColor(it.payer)}">${esc(who)}</span>${only}${iv}</span></span>
+          <span style="min-width:0"><span class="n">${esc(it.name)}</span><span class="m num"><span class="who" style="color:${acctColor(it.payer)}">${esc(who)}</span>${only}${iv}${end}</span></span>
           <span class="r num">${fmt(monthly(it))}</span>
         </button>`;
       }).join('') : '') + '</div>' };
@@ -740,6 +773,12 @@ function renderItems(t, color) {
     parts.forEach(g => { const i = h[0] <= h[1] ? 0 : 1; cols[i].push(g.html); h[i] += g.w; });
     $('groups').innerHTML = cols.map(c => `<div class="gcol">${c.join('')}</div>`).join('');
   }
+  const pOpen = paidOpen || !!q;
+  $('paid').innerHTML = paid.length ? `<div class="group ${pOpen ? 'open' : ''}"><button class="group-h" data-paid-toggle="1"><i class="sq" style="background:var(--pos)"></i>
+      <span class="gn">Abbezahlt<span class="gc">${paid.length}</span></span><span class="gs num pos">${fmt(paid.reduce((s, i) => s + monthly(i), 0))} frei</span><svg width="14" height="14"><use href="#i-chev"/></svg></button>`
+    + (pOpen ? paid.sort((x, y) => y.ends.localeCompare(x.ends)).map(it => `<button class="row" data-id="${esc(it.id)}">
+        <span style="min-width:0"><span class="n">${esc(it.name)}</span><span class="m num"><span class="who" style="color:${acctColor(it.payer)}">${esc(it.payer === 'joint' ? 'Gemeinsam' : it.payer === 'a' ? nA : nB)}</span> · letzte Rate ${ymLabel(it.ends)}</span></span>
+        <span class="r num muted">${fmt(monthly(it))}</span></button>`).join('') : '') + '</div>' : '';
   $('expandAll').textContent = order.length && order.every(c => openCats.has(c)) ? 'Alle zuklappen' : 'Alle aufklappen';
 
   $('cats').innerHTML = [...new Set(['Wohnen', 'Nebenkosten', 'Mobilität', 'Lebensmittel', 'Handy & Abos', 'Raten & Kredite', 'Versicherung & Vorsorge', 'Gebühren', 'Puffer', ...Object.keys(t.cats)])]
@@ -749,25 +788,30 @@ function renderItems(t, color) {
 function fitBalance() { const el = $('balance'); el.style.width = (String(el.value || '0').length + 0.3) + 'ch'; }
 function renderSavings(t) {
   const s = state.savings, monthlySave = t.left, bal = +s.balance || 0;
+  // Kontostand Monat für Monat – mit den Kosten, die in dem Monat wirklich noch laufen
+  const startK = s.asOf ? s.asOf.slice(0, 7) : ym();
+  const cum = [bal], lefts = [];
+  for (let i = 1; i <= 120; i++) { const l = totals(addMonths(startK, i)).left; lefts.push(l); cum.push(cum[i - 1] + l); }
+  const year = lefts.slice(0, 12).reduce((a, b) => a + b, 0);
   setVal('balance', s.balance ?? ''); fitBalance();
   $('balanceAsOf').textContent = s.asOf ? `Stand vom ${new Date(s.asOf).toLocaleDateString('de-DE')}` : 'Aktuellen Stand eintragen';
   $('ptiles').innerHTML = `<div><span>pro Monat</span><b class="${monthlySave < 0 ? 'neg' : 'pos'}">${monthlySave >= 0 ? '+' : ''}${fmt(monthlySave)}</b></div>
-    <div><span>pro Jahr</span><b>${fmt(monthlySave * 12)}</b></div>`
-    + [3, 6, 12].map(n => `<div><span>in ${n} Monaten</span><b>${fmt0(bal + monthlySave * n)}</b></div>`).join('');
+    <div><span>nächste 12 Monate</span><b>${fmt(year)}</b></div>`
+    + [3, 6, 12].map(n => `<div><span>in ${n} Monaten</span><b>${fmt0(cum[n])}</b></div>`).join('');
 
   $('goals').innerHTML = s.goals.length ? s.goals.map(g => {
     const pct = Math.min(100, bal / g.target * 100), rest = g.target - bal;
     const eta = rest <= 0 ? '<span class="pos">erreicht</span>'
-      : monthlySave > 0 ? `noch ${fmt(rest)} · ca. ${monthsLabel(Math.ceil(rest / monthlySave))}` : `noch ${fmt(rest)}`;
+      : (n => n > 0 ? `noch ${fmt(rest)} · ca. ${monthsLabel(n)}` : `noch ${fmt(rest)}`)(cum.findIndex(v => v >= g.target));
     return `<div class="goal" data-goal="${esc(g.id)}"><div class="top"><b>${esc(g.name)}</b><span class="num">${fmt0(g.target)}</span></div>
       <div class="bar"><div style="width:${pct}%"></div></div><div class="tiny muted num">${pct.toFixed(0)} % · ${eta}</div></div>`;
   }).join('') : '<div class="muted small">Noch keine Sparziele, zum Beispiel Urlaub oder Notgroschen.</div>';
 
-  const start = s.asOf ? new Date(s.asOf) : new Date();
   let rows = '';
   for (let i = 1; i <= 12; i++) {
-    const d = new Date(start.getFullYear(), start.getMonth() + i, 1);
-    rows += `<tr><td>${d.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</td><td>${fmt(bal + monthlySave * i)}</td></tr>`;
+    const k = addMonths(startK, i), freed = state.items.filter(it => it.ends && addMonths(it.ends, 1) === k);
+    const ev = freed.length ? `<span class="ev">+${fmt(freed.reduce((a, it) => a + monthly(it), 0))} · ${esc(freed.map(it => it.name).join(', '))} abbezahlt</span>` : '';
+    rows += `<tr><td>${ymLabel(k, true)}${ev}</td><td>${fmt(cum[i])}</td></tr>`;
   }
   $('proj').innerHTML = rows;
 }
@@ -832,6 +876,11 @@ $('expandAll').addEventListener('click', e => {
   const all = [...new Set(state.items.filter(i => acctFilter === 'all' || i.payer === acctFilter).map(i => i.category || 'Sonstiges'))];
   openCats = all.every(c => openCats.has(c)) ? new Set() : new Set(all); render();
 });
+$('paid').addEventListener('click', e => {
+  if (e.target.closest('[data-paid-toggle]')) { paidOpen = !paidOpen; render(); return; }
+  const b = e.target.closest('[data-id]'); if (b) openItem(b.dataset.id);
+});
+$('ending').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) openItem(b.dataset.id); });
 $('goals').addEventListener('click', e => { const b = e.target.closest('[data-goal]'); if (b) openGoal(b.dataset.goal); });
 
 /* =================================================================== Einstellungen */
@@ -858,7 +907,7 @@ function openItem(id) {
   const it = state.items.find(x => x.id === id) || { name: '', amount: '', interval: 1, category: '', payer: acctFilter !== 'all' && view === 'items' ? acctFilter : 'joint', split: 'default' };
   $('dlgTitle').textContent = id ? 'Ausgabe bearbeiten' : 'Neue Ausgabe';
   $('fName').value = it.name; $('fAmount').value = it.amount; $('fInterval').value = it.interval;
-  $('fCat').value = it.category; $('fSplit').value = it.split === 'a' || it.split === 'b' ? it.split : 'default';
+  $('fCat').value = it.category; $('fEnds').value = it.ends || ''; $('fSplit').value = it.split === 'a' || it.split === 'b' ? it.split : 'default';
   fPayer = it.payer; renderPayerSeg();
   $('delBtn').hidden = !id;
   dlg.showModal();
@@ -866,7 +915,8 @@ function openItem(id) {
 }
 $('itemForm').addEventListener('submit', () => {
   const data = { name: $('fName').value.trim(), amount: parseFloat($('fAmount').value) || 0, interval: +$('fInterval').value,
-    category: $('fCat').value.trim(), payer: fPayer, split: fPayer === 'joint' ? $('fSplit').value : 'default' };
+    category: $('fCat').value.trim(), payer: fPayer, split: fPayer === 'joint' ? $('fSplit').value : 'default',
+    ends: /^\d{4}-\d{2}$/.test($('fEnds').value.trim()) ? $('fEnds').value.trim() : null };
   let it = editingId && state.items.find(x => x.id === editingId);
   if (it) Object.assign(it, data); else { it = { id: uid(), ...data }; state.items.push(it); }
   render(); Store.saveItem(it);

@@ -18,6 +18,7 @@ create table if not exists public.items (
   category    text,
   payer       text not null default 'a' check (payer in ('a', 'b', 'joint')),
   split       text not null default 'default' check (split in ('default', 'equal', 'income', 'a', 'b')),
+  ends        text check (ends ~ '^[0-9]{4}-[0-9]{2}$'),   -- letzter Monat (JJJJ-MM), danach abbezahlt
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );

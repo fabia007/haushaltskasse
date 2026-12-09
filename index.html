@@ -563,7 +563,9 @@
         </select></div>
     </div>
     <div class="field" id="fDueWrap"><label for="fDue">Nächste Zahlung im</label><input class="input num" id="fDue" type="month" placeholder="JJJJ-MM" pattern="[0-9]{4}-[0-9]{2}">
-      <span class="tiny muted">Dann zeigt die Übersicht, wie viel bis dahin zurückgelegt sein sollte.</span></div>
+      <span class="tiny muted">Danach geht es im gewählten Abstand weiter, z. B. Feb., Mai, Aug., Nov.</span>
+      <div class="seg" id="fResSeg" style="margin-top:10px"></div>
+      <span class="tiny muted" id="fResHint"></span></div>
     <div class="field"><label>Abbuchung von</label>
       <div class="seg" id="fPayerSeg"></div>
     </div>
@@ -757,9 +759,9 @@ const Store = {
   saveLocal() { try { localStorage.setItem(LOCAL_KEY, JSON.stringify(state)); } catch (e) { console.warn(e); } },
   toRow: it => ({ id: it.id, name: it.name, amount: +it.amount || 0, months: +it.interval || 1, category: it.category || null,
     payer: it.payer, split: it.split || 'default', ends: it.ends || null, starts: it.starts || null, due: it.due || null, day: it.day || null,
-    budget: !!it.budget, updated_at: new Date().toISOString() }),
+    budget: !!it.budget, reserve: !!it.reserve, updated_at: new Date().toISOString() }),
   fromRow: r => ({ id: r.id, name: r.name, amount: +r.amount, interval: +r.months, category: r.category || '', payer: r.payer, split: r.split,
-    ends: r.ends || null, starts: r.starts || null, due: r.due || null, day: r.day || null, budget: !!r.budget }),
+    ends: r.ends || null, starts: r.starts || null, due: r.due || null, day: r.day || null, budget: !!r.budget, reserve: !!r.reserve }),
   expFromRow: r => ({ id: r.id, item_id: r.item_id, amount: +r.amount, spent_on: r.spent_on, note: r.note || '', created_by: r.created_by || null }),
   settingsOf: s => ({ people: s.people, splitMode: s.splitMode, customPct: s.customPct, savingsAcct: s.savingsAcct, restMode: s.restMode,
     savings: s.savings, transfers: s.transfers, closings: s.closings }),
@@ -872,6 +874,10 @@ function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; c
 
 /* ================================================================== Rechnen */
 const monthly = it => (+it.amount || 0) / (+it.interval || 1);
+/* Seltene Zahlungen: entweder voll im Zahlungsmonat (Standard) oder monatlich zurückgelegt (reserve). */
+const lump = it => (+it.interval || 1) > 1 && !it.reserve && !!it.due;
+const dueIn = (it, k) => { const iv = +it.interval || 1, d = monthsBetween(it.due, k); return ((d % iv) + iv) % iv === 0; };
+const costIn = (it, k = ym()) => lump(it) ? (dueIn(it, k) ? +it.amount || 0 : 0) : monthly(it);
 const names = () => state.people.map((p, i) => p.name || ['A', 'B'][i]);
 const personName = k => k === 'a' ? names()[0] : k === 'b' ? names()[1] : null;
 const acctColor = k => k === 'joint' ? 'var(--joint)' : k === 'a' ? 'var(--a)' : 'var(--b)';
@@ -925,7 +931,7 @@ function totals(k = ym()) {
   const acct = { joint: 0, a: 0, b: 0 }, count = { joint: 0, a: 0, b: 0 }, cats = {};
   let total = 0;
   for (const it of activeItems(k)) {
-    const m = monthly(it);
+    const m = costIn(it, k);
     total += m; acct[it.payer] = (acct[it.payer] || 0) + m; count[it.payer]++;
     const c = it.category || 'Sonstiges'; cats[c] = (cats[c] || 0) + m;
   }
@@ -949,7 +955,7 @@ function splitFor(mode, t = totals()) {
   let tA = 0, tB = 0;
   for (const it of activeItems(t.month)) {
     if (it.payer !== 'joint') continue;
-    const m = monthly(it), sa = it.split === 'a' ? 1 : it.split === 'b' ? 0 : s;
+    const m = costIn(it, t.month), sa = it.split === 'a' ? 1 : it.split === 'b' ? 0 : s;
     tA += m * sa; tB += m * (1 - sa);
   }
   tA += t.extra.joint * s; tB += t.extra.joint * (1 - s);
@@ -973,7 +979,7 @@ function rareInfo(it, k = ym()) {
   const iv = +it.interval || 1; let next = it.due;
   while (next < k) next = addMonths(next, iv);
   const prev = addMonths(next, -iv), elapsed = Math.min(iv, Math.max(0, monthsBetween(prev, k)));
-  return { next, saved: monthly(it) * elapsed, months: monthsBetween(k, next) };
+  return { next, saved: lump(it) ? 0 : monthly(it) * elapsed, months: monthsBetween(k, next) };
 }
 
 /* ================================================================== Anzeige */
@@ -1042,12 +1048,17 @@ function render() {
   const rare = activeItems().filter(it => (+it.interval || 1) > 1)
     .map(it => ({ it, r: rareInfo(it) })).sort((x, y) => (x.r?.next || '9999').localeCompare(y.r?.next || '9999'));
   $('rareCard').hidden = !rare.length;
-  $('rareAside').textContent = rare.length ? `sollte zurückliegen: ${fmt(rare.reduce((a, x) => a + (x.r?.saved || 0), 0))}` : '';
+  const saving = rare.filter(x => x.r && !lump(x.it)), nextLump = rare.find(x => x.r && lump(x.it));
+  $('rareAside').textContent = saving.length ? `sollte zurückliegen: ${fmt(saving.reduce((a, x) => a + x.r.saved, 0))}`
+    : nextLump ? `nächste: ${nextLump.r.months === 0 ? 'diesen Monat' : ymLabel(nextLump.r.next, true)}` : '';
+  const inTxt = n => n === 0 ? 'diesen Monat' : n === 1 ? 'nächsten Monat' : `in ${n} Monaten`;
   $('rare').innerHTML = rare.map(({ it, r }) => `<button class="xrow" data-id="${esc(it.id)}" style="width:100%;text-align:left">
       <div><div class="who">${esc(it.name)}</div><div class="why num">${r
-        ? `${fmt(it.amount)} fällig ${r.months === 0 ? 'diesen Monat' : 'im ' + ymLabel(r.next, true)}`
+        ? lump(it) ? `${INTERVALS[it.interval]} · ${r.months === 0 ? 'diesen Monat' : 'im ' + ymLabel(r.next, true)}${it.day ? ' ' + dayText(it.day) : ''}`
+          : `${fmt(it.amount)} fällig ${r.months === 0 ? 'diesen Monat' : 'im ' + ymLabel(r.next, true)}`
         : `${fmt(it.amount)} ${INTERVALS[it.interval]} · <span class="ulink">Fälligkeit eintragen</span>`}</div></div>
-      <div>${r ? `<div class="amt sm num">${fmt(r.saved)}</div><div class="keep">von ${fmt(it.amount)} angespart</div>` : ''}</div></button>`).join('');
+      <div>${!r ? '' : lump(it) ? `<div class="amt sm num">${fmt(it.amount)}</div><div class="keep">${inTxt(r.months)}</div>`
+        : `<div class="amt sm num">${fmt(r.saved)}</div><div class="keep">von ${fmt(it.amount)} angespart</div>`}</div></button>`).join('');
 
   // ---- Raten mit Enddatum
   const ending = state.items.filter(it => it.ends && it.ends >= cur && isActive(it)).sort((x, y) => x.ends.localeCompare(y.ends));
@@ -1082,14 +1093,18 @@ function itemRow(it, extraMeta = '') {
   const who = it.payer === 'joint' ? 'Gemeinsam' : it.payer === 'a' ? nA : nB;
   const parts = [];
   if (!pool && it.payer === 'joint' && (it.split === 'a' || it.split === 'b')) parts.push('nur ' + esc(it.split === 'a' ? nA : nB));
-  if (it.interval != 1) { const r = rareInfo(it); parts.push(`${fmt(it.amount)} ${INTERVALS[it.interval]}${r ? ', nächste im ' + ymLabel(r.next) : ''}`); }
+  if (it.interval != 1) {
+    const r = rareInfo(it);
+    parts.push(lump(it) ? `${INTERVALS[it.interval]}, ${r.months === 0 ? 'diesen Monat' : 'nächste im ' + ymLabel(r.next)}`
+      : `${fmt(it.amount)} ${INTERVALS[it.interval]}${r ? ', nächste im ' + ymLabel(r.next) : ''}${it.reserve ? ', monatlich zurückgelegt' : ''}`);
+  }
   if (it.budget) { const s = spentIn(it.id, cur); parts.push(`Budget, ${fmt(s)} ausgegeben`); }
   if (it.day) parts.push(dayText(it.day));
   if (it.ends && it.ends >= cur && isActive(it)) parts.push(`bis ${ymLabel(it.ends)} (${ratesTxt(ratesLeft(it))})`);
   if (extraMeta) parts.push(extraMeta);
   return `<button class="row" data-id="${esc(it.id)}">
     <span style="min-width:0"><span class="n">${esc(it.name)}</span><span class="m num"><span class="who" style="color:${acctColor(it.payer)}">${esc(who)}</span>${parts.map(p => ' · ' + p).join('')}</span></span>
-    <span class="r num">${fmt(monthly(it))}</span></button>`;
+    <span class="r num${lump(it) && !dueIn(it, cur) ? ' muted' : ''}">${fmt(lump(it) ? it.amount : monthly(it))}</span></button>`;
 }
 
 function renderItems(t, color) {
@@ -1102,18 +1117,19 @@ function renderItems(t, color) {
   const items = activeItems().filter(match);
   const planned = state.items.filter(it => it.starts && it.starts > cur && match(it)).sort((x, y) => x.starts.localeCompare(y.starts));
   const paid = state.items.filter(it => it.ends && it.ends < cur && match(it)).sort((x, y) => y.ends.localeCompare(x.ends));
-  const sum = items.reduce((s, it) => s + monthly(it), 0);
+  const sum = items.reduce((s, it) => s + costIn(it, cur), 0);
   $('itemsCount').textContent = `${items.length} Posten`;
-  $('itemsSum').textContent = fmt(sum) + ' / Monat';
+  $('itemsSum').textContent = items.some(lump) ? `${fmt(sum)} im ${monthName(cur)}` : fmt(sum) + ' / Monat';
   const groups = {};
   items.forEach(it => (groups[it.category || 'Sonstiges'] ||= []).push(it));
-  const order = Object.keys(groups).sort((x, y) => groups[y].reduce((s, i) => s + monthly(i), 0) - groups[x].reduce((s, i) => s + monthly(i), 0));
+  const gsum = c => groups[c].reduce((s, i) => s + costIn(i, cur), 0);
+  const order = Object.keys(groups).sort((x, y) => gsum(y) - gsum(x));
   const expandAll = !!q;
   const parts = order.map(c => {
-    const list = groups[c].sort((x, y) => monthly(y) - monthly(x));
+    const list = groups[c].sort((x, y) => (lump(y) ? +y.amount : monthly(y)) - (lump(x) ? +x.amount : monthly(x)));
     const open = expandAll || openCats.has(c);
     return { html: `<div class="group ${open ? 'open' : ''}"><button class="group-h" data-cat-toggle="${esc(c)}"><i class="sq" style="background:${color(c) || 'var(--faint)'}"></i>
-        <span class="gn">${esc(c)}<span class="gc">${list.length}</span></span><span class="gs num">${fmt(list.reduce((s, i) => s + monthly(i), 0))}</span><svg width="14" height="14"><use href="#i-chev"/></svg></button>` +
+        <span class="gn">${esc(c)}<span class="gc">${list.length}</span></span><span class="gs num">${fmt(gsum(c))}</span><svg width="14" height="14"><use href="#i-chev"/></svg></button>` +
       (open ? list.map(it => itemRow(it)).join('') : '') + '</div>' };
   });
   const two = parts.length > 1 && WIDE.matches;
@@ -1198,7 +1214,8 @@ function renderSavings(t) {
     const k = addMonths(startK, i), evs = [];
     const freed = state.items.filter(it => it.ends && addMonths(it.ends, 1) === k);
     if (freed.length) evs.push(`<span class="ev">+${fmt(freed.reduce((a, it) => a + monthly(it), 0))} · ${esc(freed.map(it => it.name).join(', '))} abbezahlt</span>`);
-    state.items.filter(it => it.starts === k).forEach(it => evs.push(`<span class="ev out">−${fmt(monthly(it))} · ${esc(it.name)} beginnt</span>`));
+    state.items.filter(it => it.starts === k).forEach(it => evs.push(`<span class="ev out">−${fmt(costIn(it, k))} · ${esc(it.name)} beginnt</span>`));
+    state.items.filter(it => lump(it) && it.starts !== k && isActive(it, k) && dueIn(it, k)).forEach(it => evs.push(`<span class="ev out">−${fmt(it.amount)} · ${esc(it.name)}</span>`));
     state.people.forEach((p, pi) => (p.changes || []).filter(c => c.from === k).forEach(c => {
       const before = incomeAt(pi, addMonths(k, -1)), diff = (+c.income || 0) - before;
       evs.push(`<span class="ev ${diff < 0 ? 'out' : ''}">${signed(diff)} · Gehalt ${esc(names()[pi])} ${fmt0(c.income)}</span>`);
@@ -1363,7 +1380,18 @@ function renderPayerSeg() {
   $('fSplitWrap').hidden = state.splitMode === 'pool' || fPayer !== 'joint';
 }
 $('fPayerSeg').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) { fPayer = b.dataset.p; renderPayerSeg(); } });
-$('fInterval').addEventListener('change', () => { $('fDueWrap').hidden = $('fInterval').value === '1'; });
+$('fInterval').addEventListener('change', () => { $('fDueWrap').hidden = $('fInterval').value === '1'; renderResSeg(); });
+let fReserve = false;
+function renderResSeg() {
+  $('fResSeg').innerHTML = [[false, 'Im Zahlungsmonat'], [true, 'Monatlich zurücklegen']]
+    .map(([k, l]) => `<button type="button" data-res="${k}" class="${fReserve === k ? 'on' : ''}">${l}</button>`).join('');
+  const amt = parseFloat($('fAmount').value) || 0, iv = +$('fInterval').value || 1;
+  $('fResHint').textContent = fReserve
+    ? `Jeden Monat ${fmt(amt / iv)} eingeplant, die Übersicht zeigt, wie viel schon zurückliegen sollte.`
+    : `Nur im Zahlungsmonat werden ${fmt(amt)} eingeplant, in den anderen Monaten nichts.`;
+}
+$('fResSeg').addEventListener('click', e => { const b = e.target.closest('[data-res]'); if (b) { fReserve = b.dataset.res === 'true'; renderResSeg(); } });
+$('fAmount').addEventListener('input', () => { if (!$('fDueWrap').hidden) renderResSeg(); });
 let fDayMode = 'month';
 function renderDayMode() {
   $('fDayMode').innerHTML = [['month', 'Nur Monat'], ['day', 'Genauer Tag'], ['range', 'Zeitraum']]
@@ -1385,6 +1413,7 @@ function openItem(id) {
   fDayMode = d2 ? 'range' : d1 ? 'day' : 'month';
   $('fDay1').value = d1 || ''; $('fDay2').value = d2 || ''; renderDayMode();
   $('fDueWrap').hidden = String(it.interval) === '1';
+  fReserve = !!it.reserve; renderResSeg();
   $('fSplit').value = it.split === 'a' || it.split === 'b' ? it.split : 'default';
   fPayer = it.payer; renderPayerSeg();
   $('delBtn').hidden = !id;
@@ -1406,7 +1435,7 @@ $('itemForm').addEventListener('submit', e => {
   }
   const data = { name: $('fName').value.trim(), amount: parseFloat($('fAmount').value) || 0, interval,
     category: $('fCat').value.trim(), payer: fPayer, split: fPayer === 'joint' ? $('fSplit').value : 'default',
-    ends, starts, day, due: interval > 1 ? validYm($('fDue').value) : null, budget: $('fBudget').checked };
+    ends, starts, day, due: interval > 1 ? validYm($('fDue').value) : null, reserve: interval > 1 && fReserve, budget: $('fBudget').checked };
   let it = editingId && state.items.find(x => x.id === editingId);
   if (it) Object.assign(it, data); else { it = { id: uid(), ...data }; state.items.push(it); }
   render(); Store.saveItem(it);

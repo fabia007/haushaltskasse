@@ -984,7 +984,9 @@ const potExp = it => state.expenses.filter(e => e.item_id === it.id && String(e.
 function potBalance(it, k = ym()) {   // Stand am Ende von Monat k (für den laufenden Monat: heute)
   if (!it.pot) return 0;
   const last = it.ends && it.ends < k ? it.ends : k;
-  const months = Math.max(0, monthsBetween(it.pot.at.slice(0, 7), last));
+  // Beginnt die Rücklage erst später, kommt der erste Betrag im ersten Monat dazu.
+  const atK = it.pot.at.slice(0, 7), base = it.starts && it.starts > atK ? addMonths(it.starts, -1) : atK;
+  const months = Math.max(0, monthsBetween(base, last));
   const spent = potExp(it).filter(e => String(e.spent_on).slice(0, 7) <= k).reduce((a, e) => a + (+e.amount || 0), 0);
   return (+it.pot.start || 0) + monthly(it) * months - spent;
 }

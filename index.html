@@ -328,6 +328,9 @@
   .auth .mark { width: 40px; height: 40px; border-radius: 11px; background: var(--ink); color: var(--ink-text); display: grid; place-items: center; margin-bottom: 22px; }
   .auth h1 { margin: 0 0 6px; font-size: 24px; font-weight: 600; letter-spacing: -.03em; }
   .check { display: flex; align-items: center; gap: 10px; font-size: 14px; margin: 0 0 6px; cursor: pointer; }
+  .embed-hint { font-size: 13px; line-height: 1.45; color: var(--muted); background: var(--soft, rgba(127,127,127,.08)); border-radius: var(--r-sm, 8px); padding: 10px 12px; margin: 0 0 14px; }
+  .embed-hint b { color: var(--text); font-weight: 600; }
+  .embed-hint a { color: var(--text); font-weight: 600; }
   .check input { width: 16px; height: 16px; accent-color: var(--ink); }
   .err { color: var(--neg); font-size: 13px; min-height: 18px; margin: 4px 0 10px; }
   #toast { position: fixed; left: 50%; bottom: calc(var(--nav-h) + 84px); transform: translateX(-50%); background: var(--ink); color: var(--ink-text);
@@ -410,6 +413,7 @@
     <div class="field"><label for="lPass">Passwort</label><input class="input" id="lPass" type="password" autocomplete="current-password" required></div>
     <label class="check"><input type="checkbox" id="lRemember" checked> 30 Tage angemeldet bleiben</label>
     <div class="err" id="lErr"></div>
+    <div class="embed-hint" id="lEmbed" hidden></div>
     <button class="btn primary block" id="lBtn">Anmelden</button>
     <p style="text-align:center;margin:18px 0 0"><a href="#" id="forgotLink" class="link">Passwort vergessen?</a></p>
   </form>
@@ -952,6 +956,24 @@ function setRemember(on) {
   const [from, to] = on ? [sessionStorage, localStorage] : [localStorage, sessionStorage];
   safe(() => Object.keys(from).filter(k => k.startsWith('sb-')).forEach(k => { to.setItem(k, from.getItem(k)); from.removeItem(k); }));
 }
+/* Eingebettet (z. B. Webseiten-Karte in Home Assistant) ist die Seite "Drittanbieter":
+   iPhone/iPad (WebKit) halten ihren Speicher dann nur bis zum Schließen,
+   manche Browser sperren ihn ganz. Dann kann sich die App die Anmeldung nicht merken. */
+const EMBEDDED = safe(() => window.top !== window.self) ?? true;
+const UA = navigator.userAgent;
+const WEBKIT_ONLY = /iphone|ipad|ipod/i.test(UA) || (/macintosh/i.test(UA) && navigator.maxTouchPoints > 1)
+  || (/safari/i.test(UA) && !/chrome|chromium|crios|edg|firefox|fxios|android/i.test(UA));
+const STORAGE_OK = !!safe(() => { localStorage.setItem('hk.t', '1'); localStorage.removeItem('hk.t'); return true; });
+const embedProblem = () => !EMBEDDED ? null : !STORAGE_OK ? 'blocked' : WEBKIT_ONLY ? 'ephemeral' : null;
+function renderEmbedHint() {
+  const p = embedProblem(), el = $('lEmbed');
+  el.hidden = !p; if (!p) return;
+  const url = location.origin + location.pathname;
+  el.innerHTML = p === 'ephemeral'
+    ? `<b>Eingebettet merkt sich das iPhone die Anmeldung nicht.</b> In einer Webseiten-Karte (z. B. Home Assistant) löscht iOS die Anmeldung, sobald die App geschlossen wird. Öffne die Haushaltskasse lieber <a href="${url}" target="_blank" rel="noopener">direkt</a> oder als App auf dem Home-Bildschirm.`
+    : `<b>Dein Browser sperrt hier den Speicher.</b> In einer eingebetteten Seite (z. B. Home Assistant) sind Drittanbieter-Cookies blockiert, deshalb kann sich die App die Anmeldung nicht merken. Erlaube in den Browser-Einstellungen Drittanbieter-Cookies für <b>${esc(location.hostname)}</b> oder öffne die Haushaltskasse <a href="${url}" target="_blank" rel="noopener">direkt</a>.`;
+}
+
 const authStorage = {
   getItem: k => safe(() => localStorage.getItem(k) ?? sessionStorage.getItem(k)),
   setItem: (k, v) => safe(() => {
@@ -2522,10 +2544,17 @@ async function startApp() {
     return;
   }
   if (CLOUD) {
+    // 30 Tage ab letzter Nutzung, nicht ab Anmeldung
+    if (remembering()) safe(() => localStorage.setItem(REMEMBER_KEY, String(Date.now() + REMEMBER_DAYS * 864e5)));
     const { data } = await sb.auth.getUser();
     $('whoami').innerHTML = `Angemeldet als <b>${esc(data.user?.email || '')}</b>`;
-    $('rememberInfo').textContent = remembering()
-      ? `Angemeldet bis ${new Date(rememberUntil()).toLocaleDateString('de-DE')}.`
+    const ep = embedProblem();
+    $('rememberInfo').textContent = ep === 'ephemeral'
+      ? 'Hier eingebettet (z. B. Home Assistant) meldet dich das iPhone ab, sobald die App geschlossen wird. Direkt oder als Home-Bildschirm-App geöffnet bleibst du angemeldet.'
+      : ep === 'blocked'
+      ? 'Der Browser sperrt hier den Speicher, du wirst beim nächsten Öffnen abgemeldet. Erlaube Drittanbieter-Cookies für diese Seite oder öffne sie direkt.'
+      : remembering()
+      ? `Angemeldet bis ${new Date(rememberUntil()).toLocaleDateString('de-DE')}, verlängert sich bei jeder Nutzung.`
       : 'Du wirst abgemeldet, sobald du den Browser schließt.';
   }
   applyDueIncome();
@@ -2573,6 +2602,7 @@ document.addEventListener('visibilitychange', () => {
     state = Store.loadLocal(); applyDueIncome(); render(); renderInstall(); show('app'); return;
   }
   if (!window.supabase) { show('login'); $('lErr').textContent = 'Supabase konnte nicht geladen werden (keine Internetverbindung?).'; return; }
+  renderEmbedHint();
   const hash = new URLSearchParams(location.hash.slice(1));
   const linkType = hash.get('type'), linkError = hash.get('error_description');
   // abgelaufene 30-Tage-Anmeldung entfernen
